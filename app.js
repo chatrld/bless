@@ -756,6 +756,7 @@
         { k: 'models.main', type: 'list' }, { k: 'models.light', type: 'list' },
         { k: 'think.chat', type: 'think' }, { k: 'think.letter', type: 'think' },
         { k: 'temperature', type: 'num' }, { k: 'max_bubbles', type: 'num' }, { k: 'one_sentence', type: 'bool' },
+        { k: 'no_period', type: 'bool', def: true },
         { k: 'max_chat_replies_per_day', type: 'num' }, { k: 'max_letter_replies', type: 'num' },
         { k: 'memory_every', type: 'num' }, { k: 'memory_chars', type: 'num' },
         { k: 'history', type: 'num' }, { k: 'history_days', type: 'num' }
@@ -768,7 +769,7 @@
     }
     function toForm(f, v) {      // config 값 → 칸에 넣을 글자
         if (f.type === 'list') return (v || []).join('\n');
-        if (f.type === 'bool') return v ? 'true' : 'false';
+        if (f.type === 'bool') return (v === undefined || v === null ? !!f.def : v) ? 'true' : 'false';
         if (f.type === 'think') return String(v || 'high');
         if (f.type === 'text' && f.k === 'timezone') return v || 'Asia/Seoul';
         return v === undefined || v === null ? '' : String(v);
@@ -831,6 +832,7 @@
             numField('temperature', '창의성 (0~2)', 0, 2, 0.05, '0.95') +
             numField('max_bubbles', '말풍선 최대 개수', 1, 8, 1, '4') +
             '<div class="field row2"><label>한 문장씩 끊기</label><label class="switch"><input type="checkbox" data-k="one_sentence"><span></span></label></div>' +
+            '<div class="field row2"><label>마침표(.)·쉼표(,) 빼기<div class="help" style="margin:2px 0 0;font-weight:400">? ! ~ … 는 그대로 둬요</div></label><label class="switch"><input type="checkbox" data-k="no_period"><span></span></label></div>' +
             numField('max_chat_replies_per_day', '하루 답장 한도', 1, 999, 1, '60') +
             numField('max_letter_replies', '편지 답글 한도', 0, 50, 1, '5') +
             numField('memory_every', '기억 정리 주기 (메시지 N개마다)', 5, 500, 1, '40') +

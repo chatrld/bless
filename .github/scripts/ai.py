@@ -121,6 +121,7 @@ DEFAULTS = {
     'temperature': 0.95,
     'max_bubbles': 4,
     'one_sentence': False,
+    'no_period': True,
     'max_chat_replies_per_day': 60,
     'max_letter_replies': 5,
     'memory_every': 40,
@@ -353,6 +354,13 @@ def clean(text):
     return '\n'.join(lines).strip()
 
 
+def strip_marks(p):
+    """마침표(.)·쉼표(,) 빼기 — … · ... · ? ! ~ 와 숫자(3.5, 1,000)·주소(naver.com)는 그대로"""
+    p = re.sub(r'(?<![.\d])\.(?![.\w])', ' ', p)          # 문장 끝 마침표 하나
+    p = re.sub(r'(?<!\d),|,(?!\d)|[，。]', ' ', p)          # 쉼표
+    return re.sub(r'[ \t]{2,}', ' ', p).strip()
+
+
 def bubbles(cfg, text):
     limit = int(C(cfg, 'max_bubbles'))
     name = re.escape(C(cfg, 'ai_name'))
@@ -367,6 +375,9 @@ def bubbles(cfg, text):
         for p in parts:
             out += [p] if PHOTO.fullmatch(p) else [x.strip() for x in SENT_END.split(p) if x.strip()]
         parts = out
+    if C(cfg, 'no_period') is not False:   # 메신저 말투: 마침표·쉼표 없이
+        parts = [p if PHOTO.fullmatch(p) else strip_marks(p) for p in parts]
+        parts = [p for p in parts if p]
     while len(parts) > limit:       # 넘치면 뒤에서부터 옆 말풍선과 합침 (말이 잘리지 않게, 사진은 따로)
         i = next((i for i in range(len(parts) - 1, 0, -1)
                   if not PHOTO.fullmatch(parts[i]) and not PHOTO.fullmatch(parts[i - 1])), None)
