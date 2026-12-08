@@ -2,6 +2,7 @@
 # 필요한 Secret (저장소 Settings → Secrets and variables → Actions → New repository secret)
 #   GEMINI_API_KEY      : Google AI Studio 에서 받은 키
 #   GEMINI_API_KEY_2~_4 : (있으면) 한도 찼을 때 차례로 쓰는 서브 키
+#   VERTEX_API_KEY(_2)  : (있으면) 구글 클라우드 Vertex AI 키 — 먼저 씀 (클라우드 무료 크레딧)
 #   VAULT_KEY           : 사이트 설정 화면에서 만든 열쇠 (데이터 암호화)
 name: ai
 
@@ -38,6 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
+      VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
+      VERTEX_API_KEY_2: ${{ secrets.VERTEX_API_KEY_2 }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
       GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}

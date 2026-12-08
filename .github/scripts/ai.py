@@ -190,7 +190,15 @@ def system_prompt(cfg):
 
 
 # ---------------------------------------------------------------- Gemini 호출 (모델 차례로 · 키 차례로)
-KEY_NAMES = ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4']
+# VERTEX_API_KEY(_2): 구글 클라우드 Vertex AI 키 (있으면 먼저 씀 · 클라우드 무료 크레딧으로 결제됨)
+# GEMINI_API_KEY(_2~_4): Google AI Studio 키 (Vertex 가 없거나 막히면 차례로)
+KEY_NAMES = ['VERTEX_API_KEY', 'VERTEX_API_KEY_2', 'GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4']
+
+
+def endpoint(name, model):
+    if name.startswith('VERTEX'):
+        return f'https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent'
+    return f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 SAFETY = [{'category': c, 'threshold': 'BLOCK_ONLY_HIGH'} for c in (
     'HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_DANGEROUS_CONTENT', 'HARM_CATEGORY_SEXUALLY_EXPLICIT')]
 SPENT = set()
@@ -204,7 +212,7 @@ def api_keys():
         if k and k not in [x for _, x in out]:
             out.append((n, k))
     if not out:
-        sys.exit('GEMINI_API_KEY 가 없어요. 저장소 Settings → Secrets and variables → Actions 에 넣어 주세요.')
+        sys.exit('GEMINI_API_KEY (또는 VERTEX_API_KEY) 가 없어요. 저장소 Settings → Secrets and variables → Actions 에 넣어 주세요.')
     return out
 
 
@@ -232,7 +240,7 @@ def gemini(model_list, system, prompt, max_tokens=4096, temperature=0.95, think_
                 continue
             for attempt in range(3):
                 req = urllib.request.Request(
-                    f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+                    endpoint(name, model),
                     data=json.dumps(body).encode(), method='POST',
                     headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
                 try:
@@ -255,6 +263,9 @@ def gemini(model_list, system, prompt, max_tokens=4096, temperature=0.95, think_
                         continue
                     if e.code == 400 and 'api key' in msg.lower():
                         SPENT.add((name, model))
+                        break
+                    if e.code in (400, 404) and name.startswith('VERTEX'):
+                        SPENT.add((name, model))                              # Vertex 에 없는 모델 → AI Studio 키로 한 번 더
                         break
                     if e.code in (400, 404):
                         skip = True

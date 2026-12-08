@@ -12,6 +12,11 @@ AI 캐릭터와 메신저처럼 대화하는 개인 웹앱이에요. 답장은 G
 2. **Gemini API 키** — <https://aistudio.google.com> 에 구글 계정으로 로그인 → **Get API key → Create API key** → 복사.
    저장소 **Settings → Secrets and variables → Actions → New repository secret** → 이름 `GEMINI_API_KEY`, 값 = 키.
    (선택) 다른 Google Cloud 프로젝트에서 만든 키를 `GEMINI_API_KEY_2` ~ `_4` 로 더 넣으면 한도가 찼을 때 차례로 써요.
+   **(선택) Vertex AI 키 — 구글 클라우드 무료 크레딧으로 Neon 같은 유료 모델 쓰기**
+   - <https://console.cloud.google.com> → 무료 체험 시작 (카드 등록 필요, 체험 크레딧 안에서는 자동 결제 안 됨 — 조건은 결제 화면에서 확인)
+   - 프로젝트 고르기 → 위 검색창에 **Vertex AI API** → **사용(Enable)**
+   - **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키** → (가능하면 키 제한: Vertex AI API) → 복사
+   - 저장소 Secret 이름 `VERTEX_API_KEY` 로 저장. 있으면 이 키를 **먼저** 쓰고, 막히면 `GEMINI_API_KEY` 로 넘어가요.
 3. **GitHub 토큰** — GitHub 오른쪽 위 프사 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
    - Expiration: 길게 (만료되면 새로 만들어 앱 설정 → 이 기기에서 바꾸기)
    - Repository access: **Only select repositories** → `bless`
@@ -41,6 +46,7 @@ Safari로 사이트 열기 → 아래 **공유 버튼(□↑)** → **홈 화면
 | `VAULT_KEY …` | 4번 열쇠를 Secret `VAULT_KEY` 로 넣었는지 확인 |
 | `HTTP 404` | 모델 이름이 틀림 → 설정 → AI → 모델 |
 | `HTTP 429` | 무료 한도 다 씀 → 내일 다시, 또는 서브 키 추가 |
+| `VERTEX_API_KEY: HTTP 403` | Vertex AI API 를 켰는지, 결제(무료 체험)가 연결됐는지 확인 |
 | `설정 → AI 에 모델 이름을…` | 모델 이름을 넣고 저장 |
 
 ## 알아 둘 것
