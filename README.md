@@ -1,1 +1,61 @@
-# bless
+# bless · 이현우와의 메신저
+
+`https://chatrld.github.io/bless/`
+
+AI 캐릭터와 메신저처럼 대화하는 개인 웹앱이에요. 답장은 GitHub Actions가 Gemini를 불러서 만들고,
+`data/` 아래 대화·설정·사진은 전부 **암호화**돼서 저장돼요 (저장소가 공개여도 내용은 못 읽어요).
+
+## 처음 한 번만 하는 설정
+
+1. **GitHub Pages 켜기** — 저장소 **Settings → Pages** → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.
+   1~2분 뒤 `https://chatrld.github.io/bless/` 가 열려요.
+2. **Gemini API 키** — <https://aistudio.google.com> 에 구글 계정으로 로그인 → **Get API key → Create API key** → 복사.
+   저장소 **Settings → Secrets and variables → Actions → New repository secret** → 이름 `GEMINI_API_KEY`, 값 = 키.
+   (선택) 다른 Google Cloud 프로젝트에서 만든 키를 `GEMINI_API_KEY_2` ~ `_4` 로 더 넣으면 한도가 찼을 때 차례로 써요.
+3. **GitHub 토큰** — GitHub 오른쪽 위 프사 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+   - Expiration: 길게 (만료되면 새로 만들어 앱 설정 → 이 기기에서 바꾸기)
+   - Repository access: **Only select repositories** → `bless`
+   - Repository permissions: **Contents: Read and write**, **Actions: Read and write**
+   - Generate → 복사 (다시 안 보여 줘요)
+4. **사이트 열기** → 토큰 붙여 넣기 → **새 열쇠 만들기** → 열쇠를 복사해서
+   저장소 Secret `VAULT_KEY` 로 저장 + **메모장에 따로 보관** (잃어버리면 대화를 못 열어요).
+5. **설정 탭** → 캐릭터 프롬프트 붙여 넣기 · AI → 모델 이름 넣기 (AI Studio 모델 목록에서 복사) → 저장.
+6. **채팅**에서 "안녕" 보내 보기 → 1분 안에 답이 오면 성공.
+
+### 아이폰 홈 화면에 추가
+
+Safari로 사이트 열기 → 아래 **공유 버튼(□↑)** → **홈 화면에 추가**. 앱처럼 전체 화면으로 열려요.
+(홈 화면 앱과 Safari는 저장 공간이 따로라서, 홈 화면 앱에서 처음 열 때 토큰과 **같은 열쇠**를 한 번 더 넣어야 해요.)
+
+### 다른 기기
+
+사이트를 열고 토큰 + **같은 열쇠**를 넣으면 돼요.
+
+## 답이 안 올 때
+
+저장소 **Actions** 탭 → `ai` → 빨간 실행 → 로그 맨 아래 메시지:
+
+| 메시지 | 할 일 |
+| --- | --- |
+| `GEMINI_API_KEY 가 없어요` | 2번 Secret 확인 |
+| `VAULT_KEY …` | 4번 열쇠를 Secret `VAULT_KEY` 로 넣었는지 확인 |
+| `HTTP 404` | 모델 이름이 틀림 → 설정 → AI → 모델 |
+| `HTTP 429` | 무료 한도 다 씀 → 내일 다시, 또는 서브 키 추가 |
+| `설정 → AI 에 모델 이름을…` | 모델 이름을 넣고 저장 |
+
+## 알아 둘 것
+
+- 답장은 **20초~1분** 걸려요 (GitHub가 대신 AI를 불러요).
+- 메시지를 여러 개 이어 보내면, 마지막으로 보낸 뒤 4초 기다렸다가 한 번에 답해요.
+- `*OOC: 존댓말로 해*` 처럼 보내면 대화창엔 칩만 보이고, 다음 답부터 AI가 따라요.
+- 편지는 하루 한 통 (새벽 5시 전은 전날로 쳐요). 편지에 답장하면 답글이 와요.
+- 선톡·푸시 알림·날씨·캘린더·전화 기능은 없어요.
+
+## 파일
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `index.html` · `app.js` · `style.css` | 화면 |
+| `core.js` | GitHub 저장소 읽기·쓰기 + 암호화 + AI 실행 |
+| `.github/workflows/ai.yml` · `.github/scripts/ai.py` | 답장·편지·답글·기억 만들기 (Actions) |
+| `data/` | 암호화된 설정·대화·사진 (앱이 만들어요) |

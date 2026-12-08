@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#bacee0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1d21" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="톡">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>톡</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 설치 마법사 -->
+  <section id="wizard" class="screen" hidden></section>
+
+  <!-- 채팅 -->
+  <section id="tab-chat" class="screen tab" hidden>
+    <header class="bar">
+      <button class="who" id="chat-who" type="button" aria-label="프로필">
+        <span class="avatar" id="chat-avatar"></span>
+        <span class="name" id="chat-name"></span>
+      </button>
+      <div class="bar-btns">
+        <button type="button" class="icon-btn" id="btn-search" aria-label="검색">🔍</button>
+        <button type="button" class="icon-btn" id="btn-favs" aria-label="하트 모아 보기">♡</button>
+        <button type="button" class="icon-btn" id="btn-reload" aria-label="새로 고침">↻</button>
+      </div>
+    </header>
+    <main id="chat-list" class="chat-list" aria-live="polite"></main>
+    <form id="composer" class="composer" autocomplete="off">
+      <button type="button" class="plus" id="btn-photo" aria-label="사진 보내기">＋</button>
+      <input type="file" id="photo-input" accept="image/*" multiple hidden>
+      <textarea id="msg-input" rows="1" placeholder="메시지 입력" enterkeyhint="enter"></textarea>
+      <button type="submit" class="send" id="btn-send" aria-label="보내기" disabled>➤</button>
+    </form>
+  </section>
+
+  <!-- 편지 -->
+  <section id="tab-letter" class="screen tab" hidden>
+    <header class="bar"><h1>편지</h1></header>
+    <main id="letter-list" class="scroll pad"></main>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-settings" class="screen tab" hidden>
+    <header class="bar"><h1>설정</h1></header>
+    <main id="settings" class="scroll pad"></main>
+    <div id="save-bar" class="save-bar" hidden>
+      <button type="button" class="btn ghost" id="btn-revert">되돌리기</button>
+      <button type="button" class="btn primary" id="btn-save">저장</button>
+    </div>
+  </section>
+
+  <nav id="tabbar" class="tabbar" hidden>
+    <button type="button" data-tab="chat"><span>💬</span>채팅</button>
+    <button type="button" data-tab="letter"><span>✉️</span>편지</button>
+    <button type="button" data-tab="settings"><span>⚙️</span>설정</button>
+  </nav>
+
+  <!-- 덮개 화면 (검색 · 하트 · 편지 열기 · 보관함) -->
+  <section id="panel" class="panel" hidden>
+    <header class="bar">
+      <button type="button" class="icon-btn" id="panel-back" aria-label="뒤로">‹</button>
+      <h1 id="panel-title"></h1>
+      <span class="icon-btn"></span>
+    </header>
+    <div id="panel-body" class="panel-body"></div>
+  </section>
+</div>
+
+<div id="modal" class="modal" hidden></div>
+<div id="viewer" class="viewer" hidden><img alt=""></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
