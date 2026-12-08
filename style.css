@@ -1,17 +1,17 @@
 /* ===================== 색 · 글꼴 ===================== */
 :root {
-  --bg: #bacee0;            /* 채팅방 배경 */
+  --bg: #afc0cf;            /* 채팅방 배경 (테마: 기본테마 구버전) */
   --surface: #ffffff;       /* 탭·카드 배경 */
   --page: #f4f5f7;          /* 편지·설정 배경 */
-  --bar: rgba(186, 206, 224, .92);
+  --bar: rgba(175, 192, 207, .94);
   --bar-plain: rgba(255, 255, 255, .92);
-  --text: #191919;
-  --sub: #6b7280;
+  --text: #2a2a2a;
+  --sub: #7b7979;
   --line: rgba(0, 0, 0, .08);
   --me: #fee500;
-  --me-text: #191919;
+  --me-text: #494949;
   --ai: #ffffff;
-  --ai-text: #191919;
+  --ai-text: #494949;
   --accent: #3c1e1e;
   --primary: #fee500;
   --primary-text: #191919;
@@ -24,27 +24,8 @@
   --radius: 16px;
   --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --app-h: 100dvh;
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1d21;
-    --surface: #24262b;
-    --page: #17181b;
-    --bar: rgba(28, 29, 33, .92);
-    --bar-plain: rgba(23, 24, 27, .92);
-    --text: #ececec;
-    --sub: #9aa0a8;
-    --line: rgba(255, 255, 255, .09);
-    --ai: #2e3036;
-    --ai-text: #ececec;
-    --chip: rgba(255, 255, 255, .14);
-    --paper: #2a2924;
-    --paper-line: #3a382f;
-    --overlay: rgba(0, 0, 0, .6);
-  }
-}
-
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
@@ -52,10 +33,9 @@ body {
   font-size: 15px;
   line-height: 1.45;
   color: var(--text);
-  background: #8ea6bb;
+  background: #95a8b8;
   -webkit-text-size-adjust: 100%;
 }
-@media (prefers-color-scheme: dark) { body { background: #0e0f11; } }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
 [hidden] { display: none !important; }
@@ -145,8 +125,6 @@ body.typing .tabbar { display: none; }
   font-size: 12px; padding: 4px 12px; border-radius: 999px;
   background: rgba(0, 0, 0, .14); color: #fff;
 }
-@media (prefers-color-scheme: dark) { .day span { background: rgba(255,255,255,.1); color: var(--sub); } }
-
 .row { display: flex; align-items: flex-end; gap: 6px; margin-top: 4px; }
 .row.first { margin-top: 10px; }
 .row.me { justify-content: flex-end; }
@@ -162,7 +140,6 @@ body.typing .tabbar { display: none; }
   padding-bottom: 1px;
 }
 .row.ai .meta { align-items: flex-start; }
-@media (prefers-color-scheme: dark) { .row .meta { color: var(--sub); } }
 .row .meta .fav { color: var(--heart); font-size: 11px; }
 
 .bubble {
@@ -200,17 +177,11 @@ body.typing .tabbar { display: none; }
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
 }
 .photo-card b { font-size: 26px; font-weight: 400; opacity: .8; }
-@media (prefers-color-scheme: dark) {
-  .photo-card { background: linear-gradient(135deg, #4a3c33 0%, #4b3542 45%, #33405a 100%); color: #f1e9ee; }
-}
-
 .ooc {
   display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .5px;
   padding: 3px 9px; border-radius: 999px; background: var(--chip); color: rgba(0,0,0,.55);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-@media (prefers-color-scheme: dark) { .ooc { color: var(--sub); } }
-
 .retry {
   flex: none; width: 26px; height: 26px; border-radius: 50%;
   background: var(--danger); color: #fff; font-size: 14px; font-weight: 700;
@@ -440,3 +411,52 @@ details.log .item small { display: block; color: var(--sub); font-size: 11.5px; 
   display: flex; align-items: center; justify-content: center;
 }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* ===================== 카톡 테마: 기본테마 구버전 (빵키파크) =====================
+   말풍선 이미지(@3x)를 테마에 적힌 늘어나는 지점 그대로 border-image 로 늘림
+   보내기: 늘림 지점 21.6 × 20.3pt, 글자 여백 11.6 13 12.6 21 (위 왼 아래 오른)
+   받기  : 늘림 지점 29.6 × 20pt,  글자 여백 11.6 20.6 12.6 13 */
+.row .bubble {
+  background: none;
+  border: 0 solid transparent;
+  border-radius: 0;
+  min-width: 52px; min-height: 42px;
+  font-size: 15px; line-height: 1.25;
+}
+.row.me .bubble {
+  background: none;
+  padding: 11.6px 21px 12.6px 13px;
+  border-image: url("theme/send02.png") 61 89 63 65 fill / 20.33px 29.67px 21px 21.67px;
+}
+.row.me.first .bubble.tail { border-image-source: url("theme/send01.png"); border-top-right-radius: 0; }
+.row.ai .bubble {
+  background: none;
+  padding: 11.6px 13px 12.6px 20.6px;
+  border-image: url("theme/receive02.png") 60 65 64 89 fill / 20px 21.67px 21.33px 29.67px;
+}
+.row.ai.first .bubble.tail { border-image-source: url("theme/receive01.png"); border-top-left-radius: 0; }
+.row.ai .bubble.typing { padding: 16px 13px 17px 20.6px; color: #494949; }
+.row.ai { padding-left: 44px; }
+.row.ai.first { padding-left: 0; }
+.row .stack { max-width: 76%; }
+.row .stack > .bubble { align-self: flex-start; }
+.row.me .stack > .bubble { align-self: flex-end; }
+.row.me .stack, .row.ai .stack { gap: 0; }
+.row { margin-top: 0; }
+.row.first { margin-top: 8px; }
+.photo + .bubble { margin-top: 2px; }
+.row .meta { color: rgba(0, 0, 0, .45); padding-bottom: 6px; }
+.row.ai .meta { margin-left: -4px; }
+.row.me .meta { margin-right: -4px; }
+.row .sender { color: #2a2a2a; font-size: 12.5px; margin: 0 0 1px 4px; }
+.avatar { background-color: #eeebe6; background-image: url("theme/profile.png"); color: transparent; font-size: 0; }
+.day span { background: rgba(0, 0, 0, .12); color: #fff; }
+.bubble.flash { animation: flashImg 1.4s ease; }
+@keyframes flashImg { 0%, 60% { filter: brightness(.85); } 100% { filter: none; } }
+/* 입력창: 흰 바탕, 회색 버튼 (테마 InputBarStyle-Chat) */
+.composer { background: #ffffff; border-top: 0; }
+.composer textarea { background: #ffffff; padding-left: 6px; }
+.composer .plus { color: #c7c5c5; }
+.composer .send:disabled { background: #ffffff; color: #c7c5c5; }
+.tabbar { background: #ffffff; }
+.row.ai:not(.first) .bubble { margin-left: 2px; }   /* 꼬리 없는 말풍선을 꼬리 있는 것과 같은 줄에 */

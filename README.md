@@ -59,3 +59,4 @@ Safari로 사이트 열기 → 아래 **공유 버튼(□↑)** → **홈 화면
 | `core.js` | GitHub 저장소 읽기·쓰기 + 암호화 + AI 실행 |
 | `.github/workflows/ai.yml` · `.github/scripts/ai.py` | 답장·편지·답글·기억 만들기 (Actions) |
 | `data/` | 암호화된 설정·대화·사진 (앱이 만들어요) |
+| `theme/` | 카톡 테마 「기본테마 구버전」(빵키파크)의 말풍선·기본 프사 이미지 |
