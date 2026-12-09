@@ -17,6 +17,10 @@ AI 캐릭터와 메신저처럼 대화하는 개인 웹앱이에요. 답장은 G
    - 프로젝트 고르기 → 위 검색창에 **Vertex AI API** → **사용(Enable)**
    - **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키** → (가능하면 키 제한: Vertex AI API) → 복사
    - 저장소 Secret 이름 `VERTEX_API_KEY` 로 저장. 있으면 이 키를 **먼저** 쓰고, 막히면 `GEMINI_API_KEY` 로 넘어가요.
+   **(선택) Claude 로 답장 받기**
+   - <https://platform.claude.com> 가입 → **Billing** 에서 크레딧 충전 (무료 사용량 없음 · 쓴 만큼 차감)
+   - **API Keys → Create Key** → 복사 → 저장소 Secret 이름 `ANTHROPIC_API_KEY`
+   - 앱 설정 → AI → 모델 칸에 `claude-opus-5-5` (위에서부터 시도하니 Gemini 이름은 지우거나 아래로)
 3. **GitHub 토큰** — GitHub 오른쪽 위 프사 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
    - Expiration: 길게 (만료되면 새로 만들어 앱 설정 → 이 기기에서 바꾸기)
    - Repository access: **Only select repositories** → `bless`

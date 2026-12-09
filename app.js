@@ -858,13 +858,13 @@
 
         // 3. AI
         H += '<section class="sec"><h2>AI</h2><div class="card">' +
-            '<div class="field"><label>편지용 모델</label><div class="help">Google AI Studio의 모델 목록에서 이름을 복사해 넣으세요. 한 줄에 하나, 위에서부터 시도해요.</div>' +
+            '<div class="field"><label>편지용 모델</label><div class="help">한 줄에 하나, 위에서부터 시도해요. Claude는 <code>claude-opus-5-5</code> 처럼(Secret ANTHROPIC_API_KEY 필요), Gemini는 AI Studio 모델 목록의 이름을 넣으세요.</div>' +
             '<textarea data-k="models.main" placeholder="모델 이름 (한 줄에 하나)" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>' +
             '<div class="field"><label>메시지용 모델</label><div class="help">메시지 답장 · 편지 답글 · 기억 정리에 써요. 가볍고 빠른 모델을 추천해요.</div>' +
             '<textarea data-k="models.light" placeholder="모델 이름 (한 줄에 하나)" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div>' +
             '<div class="field"><div class="help" style="margin:0">생각 단계는 높을수록 깊지만 느리고 무료 한도를 빨리 써요.</div></div>' +
             thinkField('think.chat', '생각 단계 · 메시지') + thinkField('think.letter', '생각 단계 · 편지') +
-            numField('temperature', '창의성 (0~2)', 0, 2, 0.05, '0.95') +
+            numField('temperature', '창의성 (0~2 · Gemini만)', 0, 2, 0.05, '0.95') +
             numField('max_bubbles', '말풍선 최대 개수', 1, 8, 1, '4') +
             '<div class="field row2"><label>한 문장씩 끊기</label><label class="switch"><input type="checkbox" data-k="one_sentence"><span></span></label></div>' +
             '<div class="field row2"><label>AI가 상태메시지 바꾸기<div class="help" style="margin:2px 0 0;font-weight:400">기분이 바뀌면 가끔 스스로 바꿔요</div></label><label class="switch"><input type="checkbox" data-k="auto_status"><span></span></label></div>' +

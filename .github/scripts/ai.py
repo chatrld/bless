@@ -214,24 +214,81 @@ def api_keys():
         k = os.environ.get(n, '').strip()
         if k and k not in [x for _, x in out]:
             out.append((n, k))
-    if not out:
-        sys.exit('GEMINI_API_KEY (또는 VERTEX_API_KEY) 가 없어요. 저장소 Settings → Secrets and variables → Actions 에 넣어 주세요.')
     return out
 
 
+# ---------------------------------------------------------------- Claude (모델 이름이 claude- 로 시작하면)
+#   Secret ANTHROPIC_API_KEY 필요 (platform.claude.com 에서 만든 키 · 쓴 만큼 결제)
+FALLBACK_OK = ('claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5')
+NO_EFFORT = ('claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-3')
+
+
+def claude(model, system, prompt, think_level='high', images=None):
+    """Claude 한 번 부르기 → 글자. 안 되면 RuntimeError (이유만, 대화 내용은 안 담음)"""
+    import anthropic
+    if not os.environ.get('ANTHROPIC_API_KEY', '').strip():
+        raise RuntimeError('ANTHROPIC_API_KEY 가 없어요')
+    client = anthropic.Anthropic()                      # ANTHROPIC_API_KEY 를 읽음
+    content = [{'type': 'image', 'source': {'type': 'base64', 'media_type': m, 'data': d}} for m, d in images or []]
+    content.append({'type': 'text', 'text': prompt})
+    req = dict(model=model, max_tokens=16000, system=system, messages=[{'role': 'user', 'content': content}])
+    if not model.startswith(NO_EFFORT):                 # 생각 단계 → effort (끄기는 가장 낮게)
+        req['output_config'] = {'effort': {'off': 'low', 'low': 'low', 'medium': 'medium'}.get(think_level, 'high')}
+    try:
+        if model in FALLBACK_OK:                        # 안전 거절이면 서버가 다른 모델로 이어서 답함
+            resp = client.beta.messages.create(betas=['server-side-fallback-2026-07-01'], fallbacks='default', **req)
+        else:
+            resp = client.messages.create(**req)
+    except anthropic.AuthenticationError:
+        raise RuntimeError('ANTHROPIC_API_KEY 가 틀렸어요')
+    except anthropic.PermissionDeniedError:
+        raise RuntimeError('이 키로는 이 모델을 못 써요 (403)')
+    except anthropic.NotFoundError:
+        raise RuntimeError('모델 이름이 틀렸어요 (404)')
+    except anthropic.RateLimitError:
+        raise RuntimeError('한도 초과 (429) — 잠시 뒤 다시')
+    except anthropic.BadRequestError as e:
+        raise RuntimeError(f'요청 오류 (400) {str(e.message)[:200]}')   # 크레딧 부족도 여기로 옴
+    except anthropic.APIStatusError as e:
+        raise RuntimeError(f'서버 오류 ({e.status_code})')
+    except anthropic.APIConnectionError:
+        raise RuntimeError('연결 실패')
+    if resp.stop_reason == 'refusal':
+        raise RuntimeError('안전 정책으로 답을 거절했어요')
+    text = ''.join(b.text for b in resp.content if b.type == 'text').strip()
+    if not text:
+        raise RuntimeError(f'빈 응답 ({resp.stop_reason})')
+    return text, getattr(resp, 'model', model) or model
+
+
 def gemini(model_list, system, prompt, max_tokens=4096, temperature=0.95, think_level='high', images=None):
-    """위 모델부터 써 봄. 한도(429)면 다음 키, 모델 이름이 틀렸거나(404) 막히면 다음 모델"""
+    """위 모델부터 써 봄. claude- 는 Claude 로, 나머지는 Gemini 로.
+    Gemini: 한도(429)면 다음 키, 모델 이름이 틀렸거나(404) 막히면 다음 모델"""
     if os.environ.get('AI_MOCK'):       # 테스트용: 실제 호출 없이
         return os.environ['AI_MOCK'], 'mock'
-    keys = api_keys()
+    errors = []
+    keys = None
     body = {
         'systemInstruction': {'parts': [{'text': system}]},
         'contents': [{'role': 'user', 'parts': [{'text': prompt}] + [{'inlineData': {'mimeType': m, 'data': d}} for m, d in images or []]}],
         'generationConfig': {'temperature': temperature, 'maxOutputTokens': max_tokens},
         'safetySettings': SAFETY,
     }
-    errors = []
     for model in model_list:
+        if model.startswith('claude'):
+            try:
+                text, used = claude(model, system, prompt, think_level, images)
+                print(f'[모델] {used} · ANTHROPIC_API_KEY')
+                return text, used
+            except RuntimeError as e:
+                errors.append(f'{model} · ANTHROPIC_API_KEY: {e}')
+                print(f'[Claude] {model} → {e}')
+                continue
+        if keys is None:
+            keys = api_keys()
+        if not keys:
+            errors.append(f'{model}: GEMINI_API_KEY (또는 VERTEX_API_KEY) 가 없어요')
+            continue
         skip = False
         body['generationConfig'].pop('thinkingConfig', None)
         if think_level != 'off' and model not in NO_THINK:
