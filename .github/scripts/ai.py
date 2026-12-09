@@ -122,6 +122,7 @@ DEFAULTS = {
     'max_bubbles': 4,
     'one_sentence': False,
     'no_period': True,
+    'auto_status': True,
     'max_chat_replies_per_day': 60,
     'max_letter_replies': 5,
     'memory_every': 40,
@@ -402,6 +403,21 @@ def new_photos(store, pending):
     return out[-3:]
 
 
+STATUS = re.compile(r'\(\s*상메\s*[:：]\s*([^()\n]*?)\s*\)')
+STATUS_RULE = ('- 기분이나 상황이 바뀌어서 카톡 상태메시지를 바꾸고 싶을 때만(자주는 말고, 하루 한두 번 정도), '
+               '맨 끝에 따로 한 줄로 (상메: 새 상태메시지) 를 써. 20자 안쪽, 네 말투로. 이 줄은 말풍선에 안 보이고 상태메시지만 바뀌어. '
+               '상태메시지를 지우려면 (상메: ) 처럼 비워.')
+
+
+def take_status(cfg, text):
+    """답 안의 (상메: …) 를 빼내서 새 상태메시지로 (없으면 None)"""
+    found = STATUS.findall(text)
+    text = STATUS.sub('', text)
+    if not found or C(cfg, 'auto_status') is False:
+        return text, None
+    return text, clip(found[-1].strip().strip('"“”'), 60)
+
+
 def make_chat(store, cfg):
     upto = store.get('answered_upto') or ''
     pending = [r for r in store['view'] if r['from'] == 'me' and r['at'] > upto]
@@ -423,13 +439,19 @@ def make_chat(store, cfg):
               f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
               f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
+    if C(cfg, 'auto_status') is not False:
+        st = (store.get('status') or {}).get('text') or ''
+        prompt += f"\n\n# 지금 네 카톡 상태메시지\n{st or '(비어 있음)'}\n{STATUS_RULE}"
     if imgs:
         prompt += fix_josa(f'\n- {u}이(가) 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.')
     text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
                          think_level=think(cfg, 'chat'), images=imgs)
     at = stamp()
+    text, status = take_status(cfg, text)
     patch = {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(cfg, text)],
              'answered_upto': max(r['at'] for r in pending)}
+    if status is not None and status != ((store.get('status') or {}).get('text') or ''):
+        patch['status'] = {'text': status, 'at': at, 'by': 'ai'}
     mem = make_memory(store, cfg, extra_chat=patch['chat'])
     if mem:
         patch['memory'] = mem
@@ -542,6 +564,11 @@ def apply(store, patch):
         reps = store['letters'][rp['date']].setdefault('replies', [])
         if rp['item']['id'] not in {x.get('id') for x in reps}:
             reps.append(rp['item'])
+    if patch.get('status') and patch['status'].get('at', '') > (store.get('status') or {}).get('at', ''):
+        old = store.get('status') or {}
+        if old.get('text'):
+            store['status_log'] = (store.get('status_log') or [])[-29:] + [old]
+        store['status'] = patch['status']
     if patch.get('memory'):
         old = store.get('memory') or {}
         if old.get('summary'):

@@ -206,6 +206,7 @@
         state.local.forEach(function (m) { if (!ids.has(m.id)) s.chat.push(m); });
         s.chat.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
         state.store = s;
+        renderHeader();
         renderChat();
         renderLetters();
         renderMemory();
@@ -249,8 +250,11 @@
     // ================================================================== 채팅
     var list = $('#chat-list');
 
+    function aiStatus() { return ((state.store.status || {}).text || '').trim(); }
     function renderHeader() {
         $('#chat-name').textContent = aiName();
+        var st = $('#chat-status'), t = aiStatus();
+        st.textContent = t; st.hidden = !t;
         paintAvatar($('#chat-avatar'));
         document.title = aiName();
     }
@@ -537,7 +541,37 @@
 
     // ---------------------------------------------------------------- 위 막대 버튼
     $('#btn-reload').addEventListener('click', function () { refresh(true); });
-    $('#chat-who').addEventListener('click', function () { showTab('settings'); });
+    $('#chat-who').addEventListener('click', openProfile);
+
+    // 카톡 프로필 같은 화면: 프사 · 이름 · 상태메시지 · 지난 상태메시지
+    function whenLabel(at) { return at ? shortDay(at.slice(0, 10)) + ' ' + timeLabel(at) : ''; }
+    function openProfile() {
+        openPanel(aiName(), function (b) {
+            var s = state.store.status || {}, logs = (state.store.status_log || []).slice().reverse();
+            b.innerHTML = '<div class="profile"><span class="avatar lg" id="prof-avatar"></span>' +
+                '<div class="pname">' + esc(aiName()) + '</div>' +
+                '<div class="pstatus">' + esc(aiStatus()) + '</div>' +
+                (s.at ? '<div class="pwhen">' + whenLabel(s.at) + (s.by === 'ai' ? ' · ' + esc(aiName()) + josa(aiName(), '이', '가') + ' 바꿈' : '') + '</div>' : '') +
+                '<div class="btn-row"><button type="button" class="btn small ghost" data-act="status">상태메시지 바꾸기</button>' +
+                '<button type="button" class="btn small ghost" data-act="settings">설정</button></div>' +
+                (logs.length ? '<div class="past"><h3>지난 상태메시지</h3>' + logs.map(function (x) {
+                    return '<div class="it">' + (esc(x.text) || '(비어 있음)') + '<small>' + whenLabel(x.at) + '</small></div>';
+                }).join('') + '</div>' : '') + '</div>';
+            var a = $('#prof-avatar', b);
+            paintAvatar(a);
+        }, async function (e) {
+            var btn = e.target.closest('[data-act]');
+            if (!btn) return;
+            if (btn.dataset.act === 'settings') { closePanel(); showTab('settings'); return; }
+            var v = await editBox(aiName() + '의 상태메시지', aiStatus());
+            if (v === null || v.trim() === aiStatus()) return;
+            saveChat(function (d) {
+                var old = d.status || {};
+                if (old.text) d.status_log = (d.status_log || []).slice(-29).concat([old]);
+                d.status = { text: v.trim(), at: stamp(), by: 'me' };
+            }, '상태메시지').then(function () { toast('바꿨어요'); }, function (err) { toast(errText(err)); });
+        });
+    }
     $('#btn-favs').addEventListener('click', openFavs);
     $('#btn-search').addEventListener('click', openSearch);
 
@@ -756,7 +790,7 @@
         { k: 'models.main', type: 'list' }, { k: 'models.light', type: 'list' },
         { k: 'think.chat', type: 'think' }, { k: 'think.letter', type: 'think' },
         { k: 'temperature', type: 'num' }, { k: 'max_bubbles', type: 'num' }, { k: 'one_sentence', type: 'bool' },
-        { k: 'no_period', type: 'bool', def: true },
+        { k: 'no_period', type: 'bool', def: true }, { k: 'auto_status', type: 'bool', def: true },
         { k: 'max_chat_replies_per_day', type: 'num' }, { k: 'max_letter_replies', type: 'num' },
         { k: 'memory_every', type: 'num' }, { k: 'memory_chars', type: 'num' },
         { k: 'history', type: 'num' }, { k: 'history_days', type: 'num' }
@@ -832,6 +866,7 @@
             numField('temperature', '창의성 (0~2)', 0, 2, 0.05, '0.95') +
             numField('max_bubbles', '말풍선 최대 개수', 1, 8, 1, '4') +
             '<div class="field row2"><label>한 문장씩 끊기</label><label class="switch"><input type="checkbox" data-k="one_sentence"><span></span></label></div>' +
+            '<div class="field row2"><label>AI가 상태메시지 바꾸기<div class="help" style="margin:2px 0 0;font-weight:400">기분이 바뀌면 가끔 스스로 바꿔요</div></label><label class="switch"><input type="checkbox" data-k="auto_status"><span></span></label></div>' +
             '<div class="field row2"><label>마침표(.)·쉼표(,) 빼기<div class="help" style="margin:2px 0 0;font-weight:400">? ! ~ … 는 그대로 둬요</div></label><label class="switch"><input type="checkbox" data-k="no_period"><span></span></label></div>' +
             numField('max_chat_replies_per_day', '하루 답장 한도', 1, 999, 1, '60') +
             numField('max_letter_replies', '편지 답글 한도', 0, 50, 1, '5') +
