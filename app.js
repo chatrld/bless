@@ -791,6 +791,7 @@
         { k: 'think.chat', type: 'think' }, { k: 'think.letter', type: 'think' },
         { k: 'temperature', type: 'num' }, { k: 'max_bubbles', type: 'num' }, { k: 'one_sentence', type: 'bool' },
         { k: 'no_period', type: 'bool', def: true }, { k: 'auto_status', type: 'bool', def: true },
+        { k: 'push_preview', type: 'bool', def: true },
         { k: 'max_chat_replies_per_day', type: 'num' }, { k: 'max_letter_replies', type: 'num' },
         { k: 'memory_every', type: 'num' }, { k: 'memory_chars', type: 'num' },
         { k: 'history', type: 'num' }, { k: 'history_days', type: 'num' }
@@ -883,6 +884,11 @@
         H += '<section class="sec"><h2>보관함</h2><div class="card"><div class="field"><div class="help" style="margin:0">채팅창에는 90일 동안 남고, 지난달까지의 대화는 달마다 따로 보관돼요.</div>' +
             '<div class="btn-row"><button type="button" class="btn small ghost" id="btn-archive">월별 보관함 열기</button></div></div></div></section>';
 
+        // 알림
+        H += '<section class="sec"><h2>알림</h2><div class="card"><div id="push-card"><div class="field"><div class="help" style="margin:0">확인하는 중…</div></div></div>' +
+            '<div class="field row2"><label>알림에 내용 보이기<div class="help" style="margin:2px 0 0;font-weight:400">끄면 「새 메시지가 왔어요」만 떠요</div></label>' +
+            '<label class="switch"><input type="checkbox" data-k="push_preview"><span></span></label></div></div></section>';
+
         // 6. 이 기기
         var repo = Core.repo();
         H += '<section class="sec"><h2>이 기기</h2><div class="card">' +
@@ -907,6 +913,7 @@
         $$('textarea', setBox).forEach(function (t) { autosize(t); });
         updateCounts();
         renderMemory();
+        renderPush();
         markDirty();
     }
     function textField(k, label, help) {
@@ -996,8 +1003,15 @@
         else if (t.id === 'btn-key-change') changeKey();
         else if (t.id === 'btn-memory-save') saveMemory();
         else if (t.id === 'btn-memory-run') rerunMemory();
+        else if (t.id === 'push-setup') pushSetup();
+        else if (t.id === 'push-key-copy') copy(pushDraft && pushDraft.priv);
+        else if (t.id === 'push-key-done') pushSetupDone();
+        else if (t.id === 'push-on') pushOn();
+        else if (t.id === 'push-off') pushOff();
+        else if (t.id === 'push-test') pushTest();
     });
     setBox.addEventListener('change', async function (e) {
+        if (e.target.id === 'push-saved') { $('#push-key-done').disabled = !e.target.checked; return; }
         if (e.target.id !== 'pic-input') return;
         var file = e.target.files && e.target.files[0];
         e.target.value = '';
@@ -1091,6 +1105,121 @@
         state.memoryBusy = false;
         var t2 = $('#memory-text'); if (t2) t2.dataset.orig = t2.value;
         renderMemory();
+    }
+
+    // ---------------------------------------------------------------- 알림 (아이폰은 홈 화면 앱에서만)
+    var PUSH = 'data/push.json', pushDraft = null;
+    var b64url = function (u8) { return Core.b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+    function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+    function standalone() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+    function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+    function deviceName() { var u = navigator.userAgent; return /iPhone/.test(u) ? '아이폰' : /iPad/.test(u) ? '아이패드' : /Android/.test(u) ? '안드로이드' : 'PC'; }
+    async function swReg() {
+        return Promise.race([navigator.serviceWorker.ready, sleep(4000).then(function () { return null; })]);
+    }
+    async function currentSub() {
+        if (!pushSupported()) return null;
+        var reg = await swReg();
+        return reg ? reg.pushManager.getSubscription() : null;
+    }
+    async function renderPush() {
+        var box = $('#push-card');
+        if (!box) return;
+        var H = '<div class="field"><div class="help" style="margin:0">답장 · 편지 · 답글이 오면 이 기기로 알림이 와요.</div></div>';
+        if (pushDraft) {
+            H += '<div class="field"><div class="label">알림 열쇠</div><div class="keybox mono" style="font-size:14px">' + esc(pushDraft.priv) + '</div>' +
+                '<div class="btn-row"><button type="button" class="btn small ghost" id="push-key-copy">복사</button></div>' +
+                '<div class="help">이 열쇠를 GitHub 저장소 <b>Settings → Secrets and variables → Actions → New repository secret</b>, 이름 <b>PUSH_PRIVATE_KEY</b> 로 넣어 주세요. 대화 열쇠(VAULT_KEY)와는 다른 거예요.</div>' +
+                '<label class="check"><input type="checkbox" id="push-saved"> Secret에 넣었어요</label>' +
+                '<div class="btn-row"><button type="button" class="btn small primary" id="push-key-done" disabled>다음</button></div></div>';
+            box.innerHTML = H; return;
+        }
+        if (isIOS() && !standalone()) {
+            H += '<div class="field"><div class="notice">아이폰은 <b>홈 화면에 추가한 앱</b>에서만 알림을 켤 수 있어요.<br>Safari 공유 버튼 → 홈 화면에 추가 → 그 앱을 열고 여기서 켜 주세요.</div></div>';
+            box.innerHTML = H; return;
+        }
+        if (!pushSupported()) {
+            H += '<div class="field"><div class="notice">이 브라우저는 알림을 지원하지 않아요. (아이폰은 iOS 16.4 이상)</div></div>';
+            box.innerHTML = H; return;
+        }
+        if (!state.cfg.push_public) {
+            H += '<div class="field"><div class="help" style="margin:0 0 8px">처음 한 번, 알림 열쇠를 만들어 GitHub에 넣어야 해요.</div>' +
+                '<button type="button" class="btn small primary" id="push-setup">알림 열쇠 만들기</button></div>';
+            box.innerHTML = H; return;
+        }
+        var sub = null;
+        try { sub = await currentSub(); } catch (e) {}
+        var on = !!sub && Notification.permission === 'granted';
+        H += '<div class="field"><div class="label">이 기기 (' + deviceName() + '): ' + (on ? '알림 켜짐 🔔' : '알림 꺼짐') + '</div>' +
+            (Notification.permission === 'denied' ? '<div class="notice warn" style="margin-top:8px">알림이 막혀 있어요. ' + (isIOS() ? '아이폰 <b>설정 → 알림</b> 에서 이 앱을 찾아 허용해 주세요.' : '브라우저 주소창 왼쪽 자물쇠 → 알림 → 허용 으로 바꿔 주세요.') + '</div>' : '') +
+            '<div class="btn-row">' + (on
+                ? '<button type="button" class="btn small primary" id="push-test">시험 알림 보내기</button><button type="button" class="btn small ghost" id="push-off">이 기기 알림 끄기</button>'
+                : '<button type="button" class="btn small primary" id="push-on">이 기기 알림 켜기</button>') + '</div>' +
+            '<div class="help">알림 열쇠를 잃어버렸으면 <button type="button" class="btn small ghost" id="push-setup" style="min-height:26px;padding:0 8px;font-size:12px">다시 만들기</button></div></div>';
+        if ($('#push-card') === box) box.innerHTML = H;
+    }
+    async function pushSetup() {
+        if (state.cfg.push_public && !(await confirmBox('알림 열쇠를 새로 만들까요?\n켜 둔 기기들은 알림을 다시 켜야 해요.', '새로 만들기'))) return;
+        var kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        var jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        var pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+        pushDraft = { priv: jwk.d, pub: b64url(pub) };
+        renderPush();
+    }
+    async function pushSetupDone() {
+        var d = pushDraft;
+        if (!d) return;
+        try {
+            var old = await currentSub().catch(function () { return null; });
+            if (old) await old.unsubscribe().catch(function () {});
+            if (state.cfg.push_public) await Core.modifyJSON(PUSH, { subs: [] }, function (x) { x.subs = []; return x; }, '알림 기기');
+            var cfg = await Core.modifyJSON(CONFIG, {}, function (c) { c.push_public = d.pub; return c; }, '알림 열쇠');
+            pushDraft = null;
+            state.cfg = cfg; renderHeader();
+            renderPush();
+            toast('이제 「이 기기 알림 켜기」를 눌러 주세요');
+        } catch (e) { toast(errText(e), 3000); }
+    }
+    async function pushOn() {
+        var perm;
+        try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; }
+        if (perm !== 'granted') { toast('알림을 허용해야 켤 수 있어요'); renderPush(); return; }
+        try {
+            var reg = await swReg();
+            if (!reg) throw new Error('알림 준비가 안 됐어요. 앱을 껐다 켜고 다시 해 주세요.');
+            var sub = await reg.pushManager.getSubscription();
+            if (sub && sub.options && sub.options.applicationServerKey && b64url(new Uint8Array(sub.options.applicationServerKey)) !== state.cfg.push_public) {
+                await sub.unsubscribe(); sub = null;
+            }
+            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Core.unb64(state.cfg.push_public) });
+            var j = sub.toJSON();
+            await Core.modifyJSON(PUSH, { subs: [] }, function (x) {
+                x.subs = (x.subs || []).filter(function (s) { return s.endpoint !== j.endpoint; });
+                x.subs.push({ endpoint: j.endpoint, keys: j.keys, device: deviceName(), at: stamp() });
+                return x;
+            }, '알림 기기');
+            toast('알림을 켰어요 🔔\n「시험 알림 보내기」로 확인해 보세요', 3000);
+        } catch (e) { toast(errText(e), 3500); }
+        renderPush();
+    }
+    async function pushOff() {
+        try {
+            var sub = await currentSub();
+            var ep = sub && sub.endpoint;
+            if (sub) await sub.unsubscribe();
+            if (ep) await Core.modifyJSON(PUSH, { subs: [] }, function (x) {
+                x.subs = (x.subs || []).filter(function (s) { return s.endpoint !== ep; }); return x;
+            }, '알림 기기');
+            toast('이 기기 알림을 껐어요');
+        } catch (e) { toast(errText(e), 3000); }
+        renderPush();
+    }
+    async function pushTest() {
+        toast('시험 알림을 보내요. 30초~1분 안에 와요', 3000);
+        try {
+            var r = await runAI('ping');
+            if (r.result !== 'success') toast('보내지 못했어요. GitHub → Actions → ai 기록을 확인해 주세요', 3500);
+        } catch (e) { toast(errText(e), 3000); }
     }
 
     // ---------------------------------------------------------------- 보관함
@@ -1290,10 +1419,29 @@
     window.addEventListener('resize', fitViewport);
     fitViewport();
 
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.addEventListener('message', function (e) {
+            if (e.data && e.data.tab && $('#wizard').hidden) { closePanel(); showTab(e.data.tab); refresh(); }
+        });
+    }
+    function clearBadge() {
+        try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {}); } catch (e) {}
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+            navigator.serviceWorker.getRegistration().then(function (reg) {
+                if (reg && reg.getNotifications) reg.getNotifications().then(function (ns) { ns.forEach(function (n) { n.close(); }); });
+            }).catch(function () {});
+        }
+    }
+    clearBadge();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') clearBadge(); });
+
     (async function boot() {
         if (!Core.token() || !Core.keyText()) { startWizard(); return; }
         $('#tabbar').hidden = false;
-        showTab('chat');
+        var startTab = (location.hash || '').slice(1);
+        showTab(['chat', 'letter', 'settings'].indexOf(startTab) >= 0 ? startTab : 'chat');
+        if (startTab) history.replaceState(null, '', location.pathname);
         await refresh();
         renderChat();
         scrollBottom();

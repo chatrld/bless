@@ -479,3 +479,6 @@ details.log .item small { display: block; color: var(--sub); font-size: 11.5px; 
 .composer .send:disabled { background: #ffffff; color: #c7c5c5; }
 .tabbar { background: #ffffff; }
 .row.ai:not(.first) .bubble { margin-left: 2px; }   /* 꼬리 없는 말풍선을 꼬리 있는 것과 같은 줄에 */
+/* 스위치가 늘어나지 않게 · 체크칸은 왼쪽 정렬 */
+.field.row2 > label.switch { flex: none; display: block; width: 50px; }
+.field > label.check { display: flex; justify-content: flex-start; align-items: center; font-weight: 400; font-size: 14px; }

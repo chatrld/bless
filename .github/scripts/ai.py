@@ -123,6 +123,7 @@ DEFAULTS = {
     'one_sentence': False,
     'no_period': True,
     'auto_status': True,
+    'push_preview': True,
     'max_chat_replies_per_day': 60,
     'max_letter_replies': 5,
     'memory_every': 40,
@@ -528,6 +529,57 @@ def make_memory(store, cfg, extra_chat=(), letter=None, force=False):
     return {'summary': summary.strip(), 'upto': last, 'at': stamp()}
 
 
+# ---------------------------------------------------------------- 알림 (휴대폰으로 · data/push.json 의 기기들)
+PUSH = 'data/push.json'
+
+
+def push_message(cfg, patch):
+    a, preview = C(cfg, 'ai_name'), C(cfg, 'push_preview') is not False
+    if patch.get('ping'):
+        return {'title': a, 'body': '알림이 잘 와요 🔔', 'tag': 'ping', 'tab': 'chat'}
+    if patch.get('chat'):
+        body = '\n'.join('사진을 보냈어요' if PHOTO.fullmatch(c['text']) else c['text'] for c in patch['chat'])
+        return {'title': a, 'body': clip(body, 180) if preview else '새 메시지가 왔어요', 'tag': 'chat', 'tab': 'chat'}
+    if patch.get('letter'):
+        return {'title': a, 'body': '편지가 도착했어요 ✉️', 'tag': 'letter', 'tab': 'letter'}
+    if patch.get('reply'):
+        t = patch['reply']['item']['text']
+        return {'title': a, 'body': clip(t, 180) if preview else '편지에 답글을 남겼어요', 'tag': 'letter', 'tab': 'letter'}
+    return None
+
+
+def notify(cfg, patch_path):
+    key = ''.join((os.environ.get('PUSH_PRIVATE_KEY') or '').split())
+    if not key:
+        print('PUSH_PRIVATE_KEY 가 없어서 알림은 건너뜀')
+        return
+    subs = (load(PUSH, None) or {}).get('subs') or []
+    if not subs:
+        print('알림 받을 기기가 없어요 (설정 → 알림 에서 켜기)')
+        return
+    try:
+        with open(patch_path, encoding='utf-8') as f:
+            msg = push_message(cfg, json.load(f))
+    except (OSError, TypeError, ValueError):
+        msg = None
+    if not msg:
+        return
+    from pywebpush import webpush, WebPushException
+    owner = (os.environ.get('GITHUB_REPOSITORY') or 'me/x').split('/')[0].lower()
+    ok = 0
+    for s in subs:
+        try:
+            webpush({'endpoint': s['endpoint'], 'keys': s['keys']}, json.dumps(msg, ensure_ascii=False),
+                    vapid_private_key=key, vapid_claims={'sub': f'https://{owner}.github.io'},
+                    ttl=6 * 3600, headers={'Urgency': 'high'}, timeout=20)
+            ok += 1
+        except WebPushException as e:
+            print(f"[알림 실패] HTTP {getattr(e.response, 'status_code', '?')} (기기에서 알림을 다시 켜 주세요)")
+        except Exception as e:
+            print(f'[알림 실패] {type(e).__name__}')
+    print(f'[알림] {ok}/{len(subs)}곳에 보냄')
+
+
 # ---------------------------------------------------------------- 결과 덧붙이기
 def archive(chat):
     month = now().strftime('%Y-%m')
@@ -587,7 +639,7 @@ def apply(store, patch):
 def main():
     global TZ
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply'])
+    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'ping', 'notify'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date', default='')
     ap.add_argument('--force', action='store_true')
@@ -608,6 +660,9 @@ def main():
         write(STORE, apply(load_store(), patch))
         print('저장했어요.')
         return
+    if a.mode == 'notify':
+        notify(cfg, a.patch)
+        return
     if not cfg:
         sys.exit(f'{CONFIG} 를 읽지 못했어요. 사이트 설정에서 먼저 저장해 주세요.')
     store = load_store()
@@ -617,6 +672,8 @@ def main():
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'reply':
         patch = make_reply(store, cfg, a.date or letter_day())
+    elif a.mode == 'ping':
+        patch = {'ping': True}
     else:
         mem = make_memory(store, cfg, force=True)
         patch = {'memory': mem} if mem else None
