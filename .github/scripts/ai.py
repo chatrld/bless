@@ -124,6 +124,11 @@ DEFAULTS = {
     'no_period': True,
     'auto_status': True,
     'push_preview': True,
+    'proactive': False,          # 선톡 켜기
+    'proactive_per_day': 2,      # 하루 최대
+    'proactive_gap': 3,          # 마지막 대화 뒤 최소 몇 시간
+    'quiet_start': 1,            # 조용한 시간 (이 시각부터)
+    'quiet_end': 8,              #            (이 시각 전까지)
     'max_chat_replies_per_day': 60,
     'max_letter_replies': 5,
     'memory_every': 40,
@@ -516,6 +521,85 @@ def make_chat(store, cfg):
     return patch
 
 
+# ---------------------------------------------------------------- 선톡 (예약 실행이 매시간 확인 → 때가 맞으면 먼저 연락)
+PRO_UNANSWERED = 2      # 답 없는 선톡이 이만큼 이어지면 더 안 보냄
+
+
+def quiet_hour(cfg, h):
+    a, b = int(C(cfg, 'quiet_start')) % 24, int(C(cfg, 'quiet_end')) % 24
+    if a == b:
+        return False
+    return a <= h < b if a < b else (h >= a or h < b)
+
+
+def ago_label(minutes):
+    if minutes < 60:
+        return f'{int(minutes)}분'
+    if minutes < 60 * 24:
+        return f'{int(minutes // 60)}시간'
+    return f'{int(minutes // (60 * 24))}일'
+
+
+def make_proactive(store, cfg, force=False):
+    import random
+    t = now()
+    if not force:
+        if C(cfg, 'proactive') is not True:
+            print('선톡 꺼짐')
+            return None
+        if quiet_hour(cfg, t.hour):
+            print('조용한 시간')
+            return None
+    turns = sorted({r['at'] for r in store['chat'] if r['from'] == 'ai' and r.get('pro')})
+    last = store['view'][-1] if store['view'] else None
+    since = (t - datetime.fromisoformat(last['at'])).total_seconds() / 60 if last else 10 ** 6
+    if not force:
+        if last and last['from'] == 'me' and last['at'] > (store.get('answered_upto') or ''):
+            print('답장할 메시지가 있어서 선톡은 쉼')
+            return None
+        if since < float(C(cfg, 'proactive_gap')) * 60:
+            print('마지막 대화가 얼마 안 됐어요')
+            return None
+        today = [x for x in turns if x[:10] == t.strftime('%Y-%m-%d')]
+        if len(today) >= int(C(cfg, 'proactive_per_day')):
+            print('오늘 선톡 다 보냄')
+            return None
+        last_me = max([r['at'] for r in store['view'] if r['from'] == 'me'] or [''])
+        if len([x for x in turns if x > last_me]) >= PRO_UNANSWERED:
+            print('답 없는 선톡이 이어져서 기다리는 중')
+            return None
+        active = sum(1 for h in range(24) if not quiet_hour(cfg, h)) or 24
+        chance = min(1.0, 1.5 * int(C(cfg, 'proactive_per_day')) / active)
+        if random.random() > chance:
+            print('이번 시간엔 안 보냄 (랜덤)')
+            return None
+    u, a = C(cfg, 'user_name'), C(cfg, 'ai_name')
+    day = t.strftime('%Y-%m-%d')
+    prompt = (fix_josa(f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 마지막 대화는 {ago_label(since)} 전이야. "
+                       f"이번엔 {u}이(가) 보낸 게 없고, {a}이(가) 먼저 {u}에게 카톡을 보내는 거야.\n\n") +
+              f"# 기억 (지금까지 알게 된 것)\n{memory(store)}\n\n"
+              f"# 최근 편지\n{clip((store['letters'].get(max(store['letters'] or [''])) or {}).get('body'), 400) or '(없음)'}\n\n"
+              f"# 최근 대화\n{history(store, cfg) or '(없음)'}\n\n"
+              f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
+              "- 먼저 보내는 연락이야. 지금 요일·시각·최근 일정이나 기억에 어울리게: 안부, 생각나서, 지금 뭐 하는지, 약속·일정 챙기기 같은 것.\n"
+              "- 앞 대화를 그대로 이어 붙이거나 같은 말을 되풀이하지 마. 답장을 재촉하지 마.\n"
+              f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
+              f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
+    if C(cfg, 'auto_status') is not False:
+        st = (store.get('status') or {}).get('text') or ''
+        prompt += f"\n\n# 지금 네 카톡 상태메시지\n{st or '(비어 있음)'}\n{STATUS_RULE}"
+    text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
+                         think_level=think(cfg, 'chat'))
+    at = stamp()
+    text, status = take_status(cfg, text)
+    patch = {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model, 'pro': True}
+                      for b in bubbles(cfg, text)]}
+    if status is not None and status != ((store.get('status') or {}).get('text') or ''):
+        patch['status'] = {'text': status, 'at': at, 'by': 'ai'}
+    print('선톡 만들었어요')
+    return patch
+
+
 # ---------------------------------------------------------------- 편지 · 답글
 def make_letter(store, cfg, day, force):
     if day in store['letters'] and not force:
@@ -696,7 +780,7 @@ def apply(store, patch):
 def main():
     global TZ
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'ping', 'notify'])
+    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'ping', 'notify', 'proactive'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date', default='')
     ap.add_argument('--force', action='store_true')
@@ -729,6 +813,8 @@ def main():
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'reply':
         patch = make_reply(store, cfg, a.date or letter_day())
+    elif a.mode == 'proactive':
+        patch = make_proactive(store, cfg, a.force)
     elif a.mode == 'ping':
         patch = {'ping': True}
     else:

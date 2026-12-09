@@ -1,4 +1,5 @@
 # AI 캐릭터 답장 · 편지 · 답글 · 기억 정리 — 사이트에서 버튼/메시지 보낼 때 실행됨
+# 선톡 — 매시간 예약 실행이 확인하고, 때가 맞으면 먼저 보냄 (설정 → 선톡 에서 켜야 보냄)
 # 필요한 Secret (저장소 Settings → Secrets and variables → Actions → New repository secret)
 #   GEMINI_API_KEY      : Google AI Studio 에서 받은 키
 #   GEMINI_API_KEY_2~_4 : (있으면) 한도 찼을 때 차례로 쓰는 서브 키
@@ -12,28 +13,31 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리 · ping = 시험 알림'
+        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리 · ping = 시험 알림 · proactive = 선톡'
         required: true
         default: chat
         type: choice
-        options: [chat, letter, reply, memory, ping]
+        options: [chat, letter, reply, memory, ping, proactive]
       date:
         description: '편지 날짜 YYYY-MM-DD (비우면 오늘)'
         required: false
         default: ''
         type: string
       force:
-        description: '이미 있는 편지도 다시 쓰기'
+        description: '이미 있는 편지도 다시 쓰기 · 선톡은 조건 무시하고 지금 보내기'
         required: false
         default: false
         type: boolean
 
+  schedule:
+    - cron: '23 * * * *'      # 매시 23분 (실제로는 몇 분 늦을 수 있음) — 선톡 확인
+
 permissions:
   contents: write
 
-# 한 번에 하나씩 (메시지 여러 번 보내도 차례로)
+# 한 번에 하나씩 (메시지 여러 번 보내도 차례로) · 선톡 확인은 따로 줄 서서 답장을 밀어내지 않게
 concurrency:
-  group: ai
+  group: ${{ github.event_name == 'schedule' && 'ai-proactive' || 'ai' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +54,7 @@ jobs:
       VAULT_KEY: ${{ secrets.VAULT_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PUSH_PRIVATE_KEY: ${{ secrets.PUSH_PRIVATE_KEY }}
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ inputs.mode || 'proactive' }}
       DAY: ${{ inputs.date }}
       FORCE: ${{ inputs.force }}
     steps:

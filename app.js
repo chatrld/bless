@@ -792,6 +792,8 @@
         { k: 'temperature', type: 'num' }, { k: 'max_bubbles', type: 'num' }, { k: 'one_sentence', type: 'bool' },
         { k: 'no_period', type: 'bool', def: true }, { k: 'auto_status', type: 'bool', def: true },
         { k: 'push_preview', type: 'bool', def: true },
+        { k: 'proactive', type: 'bool', def: false }, { k: 'proactive_per_day', type: 'num' }, { k: 'proactive_gap', type: 'num' },
+        { k: 'quiet_start', type: 'num' }, { k: 'quiet_end', type: 'num' },
         { k: 'max_chat_replies_per_day', type: 'num' }, { k: 'max_letter_replies', type: 'num' },
         { k: 'memory_every', type: 'num' }, { k: 'memory_chars', type: 'num' },
         { k: 'history', type: 'num' }, { k: 'history_days', type: 'num' }
@@ -883,6 +885,18 @@
         // 5. 보관함
         H += '<section class="sec"><h2>보관함</h2><div class="card"><div class="field"><div class="help" style="margin:0">채팅창에는 90일 동안 남고, 지난달까지의 대화는 달마다 따로 보관돼요.</div>' +
             '<div class="btn-row"><button type="button" class="btn small ghost" id="btn-archive">월별 보관함 열기</button></div></div></div></section>';
+
+        // 선톡
+        H += '<section class="sec"><h2>선톡</h2><div class="card">' +
+            '<div class="field row2"><label>' + esc(aiName()) + josa(aiName(), '이', '가') + ' 먼저 연락하기<div class="help" style="margin:2px 0 0;font-weight:400">매시간 확인해서 때가 맞으면 먼저 카톡을 보내요</div></label>' +
+            '<label class="switch"><input type="checkbox" data-k="proactive"><span></span></label></div>' +
+            numField('proactive_per_day', '하루 최대', 1, 8, 1, '2') +
+            numField('proactive_gap', '마지막 대화 뒤 최소 (시간)', 1, 24, 0.5, '3') +
+            numField('quiet_start', '조용한 시간 시작 (시)', 0, 23, 1, '1') +
+            numField('quiet_end', '조용한 시간 끝 (시)', 0, 23, 1, '8') +
+            '<div class="field"><div class="help" style="margin:0">답 없는 선톡이 2번 이어지면 기다려요. 시간은 정각이 아니라 랜덤하게 와요.</div>' +
+            '<div class="btn-row"><button type="button" class="btn small ghost" id="btn-pro-test"' + (state.proBusy ? ' disabled' : '') + '>' +
+            (state.proBusy ? '보내는 중…' : '지금 선톡 받아 보기') + '</button></div></div></div></section>';
 
         // 알림
         H += '<section class="sec"><h2>알림</h2><div class="card"><div id="push-card"><div class="field"><div class="help" style="margin:0">확인하는 중…</div></div></div>' +
@@ -1009,6 +1023,7 @@
         else if (t.id === 'push-on') pushOn();
         else if (t.id === 'push-off') pushOff();
         else if (t.id === 'push-test') pushTest();
+        else if (t.id === 'btn-pro-test') proactiveTest(t);
     });
     setBox.addEventListener('change', async function (e) {
         if (e.target.id === 'push-saved') { $('#push-key-done').disabled = !e.target.checked; return; }
@@ -1213,6 +1228,18 @@
             toast('이 기기 알림을 껐어요');
         } catch (e) { toast(errText(e), 3000); }
         renderPush();
+    }
+    async function proactiveTest(btn) {
+        if (state.proBusy) return;
+        state.proBusy = true; btn.disabled = true; btn.textContent = '보내는 중…';
+        toast(aiName() + '에게 먼저 연락하게 할게요. 30초~1분쯤 걸려요', 3000);
+        try {
+            var r = await runAI('proactive', { force: 'true' });
+            if (r.result === 'success') { setStore(r.data); toast('선톡이 왔어요 💬'); }
+            else toast('보내지 못했어요. GitHub → Actions → ai 기록을 확인해 주세요', 3500);
+        } catch (e) { toast(errText(e), 3000); }
+        state.proBusy = false;
+        var b = $('#btn-pro-test'); if (b) { b.disabled = false; b.textContent = '지금 선톡 받아 보기'; }
     }
     async function pushTest() {
         toast('시험 알림을 보내요. 30초~1분 안에 와요', 3000);
