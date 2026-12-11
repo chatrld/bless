@@ -674,19 +674,22 @@ def make_memory(store, cfg, extra_chat=(), letter=None, force=False):
 PUSH = 'data/push.json'
 
 
-def push_message(cfg, patch):
+def push_messages(cfg, patch):
+    """보낼 알림 목록 — 말풍선 하나에 알림 하나 (카톡처럼 쌓임)"""
     a, preview = C(cfg, 'ai_name'), C(cfg, 'push_preview') is not False
     if patch.get('ping'):
-        return {'title': a, 'body': '알림이 잘 와요 🔔', 'tag': 'ping', 'tab': 'chat'}
+        return [{'title': a, 'body': '알림이 잘 와요 🔔', 'tag': 'ping', 'tab': 'chat'}]
     if patch.get('chat'):
-        body = '\n'.join('사진을 보냈어요' if PHOTO.fullmatch(c['text']) else c['text'] for c in patch['chat'])
-        return {'title': a, 'body': clip(body, 180) if preview else '새 메시지가 왔어요', 'tag': 'chat', 'tab': 'chat'}
+        if not preview:
+            return [{'title': a, 'body': '새 메시지가 왔어요', 'tag': 'chat', 'tab': 'chat'}]
+        return [{'title': a, 'body': '사진을 보냈어요' if PHOTO.fullmatch(c['text']) else clip(c['text'], 180),
+                 'tag': c.get('id') or new_id('n'), 'tab': 'chat'} for c in patch['chat']]
     if patch.get('letter'):
-        return {'title': a, 'body': '편지가 도착했어요 ✉️', 'tag': 'letter', 'tab': 'letter'}
+        return [{'title': a, 'body': '편지가 도착했어요 ✉️', 'tag': 'letter', 'tab': 'letter'}]
     if patch.get('reply'):
         t = patch['reply']['item']['text']
-        return {'title': a, 'body': clip(t, 180) if preview else '편지에 답글을 남겼어요', 'tag': 'letter', 'tab': 'letter'}
-    return None
+        return [{'title': a, 'body': clip(t, 180) if preview else '편지에 답글을 남겼어요', 'tag': 'reply', 'tab': 'letter'}]
+    return []
 
 
 def notify(cfg, patch_path):
@@ -700,25 +703,32 @@ def notify(cfg, patch_path):
         return
     try:
         with open(patch_path, encoding='utf-8') as f:
-            msg = push_message(cfg, json.load(f))
+            msgs = push_messages(cfg, json.load(f))
     except (OSError, TypeError, ValueError):
-        msg = None
-    if not msg:
+        msgs = []
+    if not msgs:
         return
     from pywebpush import webpush, WebPushException
     owner = (os.environ.get('GITHUB_REPOSITORY') or 'me/x').split('/')[0].lower()
     ok = 0
     for s in subs:
-        try:
-            webpush({'endpoint': s['endpoint'], 'keys': s['keys']}, json.dumps(msg, ensure_ascii=False),
-                    vapid_private_key=key, vapid_claims={'sub': f'https://{owner}.github.io'},
-                    ttl=6 * 3600, headers={'Urgency': 'high'}, timeout=20)
-            ok += 1
-        except WebPushException as e:
-            print(f"[알림 실패] HTTP {getattr(e.response, 'status_code', '?')} (기기에서 알림을 다시 켜 주세요)")
-        except Exception as e:
-            print(f'[알림 실패] {type(e).__name__}')
-    print(f'[알림] {ok}/{len(subs)}곳에 보냄')
+        sent = 0
+        for i, msg in enumerate(msgs):
+            if i:
+                time.sleep(1.2)                 # 순서대로 도착하게 조금씩 띄워서
+            try:
+                webpush({'endpoint': s['endpoint'], 'keys': s['keys']}, json.dumps(msg, ensure_ascii=False),
+                        vapid_private_key=key, vapid_claims={'sub': f'https://{owner}.github.io'},
+                        ttl=6 * 3600, headers={'Urgency': 'high'}, timeout=20)
+                sent += 1
+            except WebPushException as e:
+                print(f"[알림 실패] HTTP {getattr(e.response, 'status_code', '?')} (기기에서 알림을 다시 켜 주세요)")
+                break
+            except Exception as e:
+                print(f'[알림 실패] {type(e).__name__}')
+                break
+        ok += sent == len(msgs)
+    print(f'[알림] {ok}/{len(subs)}곳에 {len(msgs)}개씩 보냄')
 
 
 # ---------------------------------------------------------------- 결과 덧붙이기
