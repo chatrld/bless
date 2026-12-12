@@ -30,7 +30,7 @@ on:
         type: boolean
 
   schedule:
-    - cron: '23 * * * *'      # 매시 23분 (실제로는 몇 분 늦을 수 있음) — 선톡 확인
+    - cron: '7,37 * * * *'    # 30분마다 요청 (GitHub 가 늦추거나 건너뛰어서 실제로는 1~2시간에 한 번꼴) — 선톡 확인
 
 permissions:
   contents: write

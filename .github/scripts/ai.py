@@ -523,6 +523,7 @@ def make_chat(store, cfg):
 
 # ---------------------------------------------------------------- 선톡 (예약 실행이 매시간 확인 → 때가 맞으면 먼저 연락)
 PRO_UNANSWERED = 2      # 답 없는 선톡이 이만큼 이어지면 더 안 보냄
+PRO_RUN_HOURS = 1.5     # 예약 실행이 실제로 도는 간격 (GitHub 가 늦춰서 대략)
 
 
 def quiet_hour(cfg, h):
@@ -568,10 +569,22 @@ def make_proactive(store, cfg, force=False):
         if len([x for x in turns if x > last_me]) >= PRO_UNANSWERED:
             print('답 없는 선톡이 이어져서 기다리는 중')
             return None
-        active = sum(1 for h in range(24) if not quiet_hour(cfg, h)) or 24
-        chance = min(1.0, 1.5 * int(C(cfg, 'proactive_per_day')) / active)
-        if random.random() > chance:
-            print('이번 시간엔 안 보냄 (랜덤)')
+        # 확인은 실제로 1~2시간에 한 번꼴 → 오늘 남은 기회에 맞춰 확률을 정하고, 오래 조용할수록 높임
+        left = 0
+        for k in range(1, 25):
+            if quiet_hour(cfg, (t.hour + k) % 24):
+                break
+            left += 1
+        runs_left = max(1.0, left / PRO_RUN_HOURS)
+        remaining = int(C(cfg, 'proactive_per_day')) - len(today)
+        chance = remaining / runs_left
+        gap_h = float(C(cfg, 'proactive_gap'))
+        if since >= gap_h * 60 * 2:
+            chance = max(chance, 0.6)       # 간격의 두 배 넘게 조용하면 거의 보냄
+        if since >= max(gap_h * 3, 8) * 60:
+            chance = 1.0                    # 아주 오래 조용하면 꼭 보냄
+        if random.random() > min(1.0, chance):
+            print(f'이번엔 안 보냄 (확률 {min(1.0, chance):.0%} · 마지막 대화 {ago_label(since)} 전)')
             return None
     u, a = C(cfg, 'user_name'), C(cfg, 'ai_name')
     day = t.strftime('%Y-%m-%d')
