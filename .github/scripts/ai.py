@@ -129,6 +129,8 @@ DEFAULTS = {
     'proactive_gap': 3,          # 마지막 대화 뒤 최소 몇 시간
     'quiet_start': 1,            # 조용한 시간 (이 시각부터)
     'quiet_end': 8,              #            (이 시각 전까지)
+    'question': True,            # 오늘의 질문
+    'question_hour': 21,         # 질문이 오는 시각
     'max_chat_replies_per_day': 60,
     'max_letter_replies': 5,
     'memory_every': 40,
@@ -498,6 +500,7 @@ def make_chat(store, cfg):
     prompt = (fix_josa(f"지금은 {date_label(day)} {t.strftime('%H:%M')}. {u}이(가) 메시지를 보냈어. 이어서 답장해.\n\n") +
               f"# 기억 (지금까지 알게 된 것)\n{memory(store)}\n\n"
               f"# 최근 편지\n{clip((store['letters'].get(max(store['letters'] or [''])) or {}).get('body'), 400) or '(없음)'}\n\n"
+              f"{recent_qa(store, cfg)}"
               f"# 대화 (마지막이 방금 온 메시지)\n{history(store, cfg)}\n\n"
               f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
@@ -592,6 +595,7 @@ def make_proactive(store, cfg, force=False):
                        f"이번엔 {u}이(가) 보낸 게 없고, {a}이(가) 먼저 {u}에게 카톡을 보내는 거야.\n\n") +
               f"# 기억 (지금까지 알게 된 것)\n{memory(store)}\n\n"
               f"# 최근 편지\n{clip((store['letters'].get(max(store['letters'] or [''])) or {}).get('body'), 400) or '(없음)'}\n\n"
+              f"{recent_qa(store, cfg)}"
               f"# 최근 대화\n{history(store, cfg) or '(없음)'}\n\n"
               f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
               "- 먼저 보내는 연락이야. 지금 요일·시각·최근 일정이나 기억에 어울리게: 안부, 생각나서, 지금 뭐 하는지, 약속·일정 챙기기 같은 것.\n"
@@ -614,6 +618,82 @@ def make_proactive(store, cfg, force=False):
 
 
 # ---------------------------------------------------------------- 편지 · 답글
+# ---------------------------------------------------------------- 오늘의 질문 (매일 질문 하나에 둘이 답함)
+QUESTIONS = [
+    '처음 만났을 때 나한테 어떤 첫인상을 받았어?', '나랑 꼭 같이 가 보고 싶은 여행지는 어디야?', '요즘 제일 자주 듣는 노래는 뭐야?',
+    '우리가 같이 했던 일 중에 제일 기억에 남는 건?', '내가 제일 예뻐 보였던 순간은 언제야?', '하루만 다른 사람이 될 수 있다면 누가 되고 싶어?',
+    '스트레스 받을 때 제일 먼저 하는 건 뭐야?', '나한테 아직 말 못 한 작은 비밀 하나만 알려 줘', '어릴 때 꿈은 뭐였어?',
+    '지금 당장 먹고 싶은 음식은?', '우리 첫 데이트 장소를 다시 간다면 뭘 하고 싶어?', '내가 해 준 말 중에 제일 기억에 남는 말은?',
+    '10년 뒤 우리는 어떤 모습일 것 같아?', '나의 어떤 점이 제일 좋아?', '같이 살면서 꼭 해 보고 싶은 일은?',
+    '오늘 하루를 한 단어로 표현하면?', '요즘 제일 고마웠던 사람은 누구야?', '비 오는 날 하고 싶은 건 뭐야?',
+    '나랑 싸웠을 때 속으로 무슨 생각해?', '복권 1등에 당첨되면 제일 먼저 뭐 할 거야?', '나를 동물에 비유하면 뭐야? 이유는?',
+    '최근에 혼자 몰래 웃었던 일 있어?', '우리만 아는 별명이나 말버릇 중에 제일 좋아하는 건?', '나한테 서운했던 적 있어? 솔직하게',
+    '한 달 동안 휴가가 생기면 뭐 하고 싶어?', '나를 처음 좋아하게 된 순간은 언제야?', '지금 방에서 제일 아끼는 물건은?',
+    '같이 배워 보고 싶은 게 있어?', '내가 아플 때 해 주고 싶은 것', '우리 기념일에 꼭 하고 싶은 것은?',
+    '요즘 고민하고 있는 게 있다면?', '이번 주에 제일 행복했던 순간은?', '나한테 바라는 거 하나만 말해 줘',
+    '어떤 계절을 제일 좋아해? 왜?', '잠들기 전에 주로 무슨 생각해?', '내 목소리 들으면 어떤 기분이야?',
+    '같이 보고 싶은 영화나 드라마 있어?', '나한테 받고 싶은 선물은?', '제일 자신 있는 요리는 뭐야?',
+    '우리가 처음 손잡았던 날 기억나?', '나를 한 문장으로 소개한다면?', '요즘 빠져 있는 거 있어?',
+    '하루 종일 같이 집에만 있다면 뭐 하고 싶어?', '내가 없을 때 제일 생각나는 순간은?', '우리 노래를 하나 정한다면?',
+    '어렸을 때 제일 좋아했던 장난감이나 놀이는?', '나한테 고마웠던 일 하나만 꼽는다면?', '올해 꼭 이루고 싶은 것',
+    '내가 화났을 때 어떻게 달래 주면 좋겠어?', '지금 이 순간 나한테 하고 싶은 말은?', '사랑한다는 말 말고 사랑을 표현하는 너만의 방법은?',
+    '아침형 인간이야, 저녁형 인간이야?', '나랑 같이 늙어 간다면 어떤 할머니 할아버지가 되고 싶어?', '최근에 나 때문에 설렜던 순간은?',
+]
+
+
+def recent_qa(store, cfg, n=3):
+    qs = [store.get('questions', {})[k] for k in sorted(store.get('questions') or {})[-n:]]
+    lines = []
+    for q in qs:
+        if (q.get('me') or {}).get('text') and (q.get('ai') or {}).get('text'):
+            lines.append(f"- Q. {q['q']} / {C(cfg, 'user_name')}: {clip(q['me']['text'], 120)} / 너: {clip(q['ai']['text'], 120)}")
+    return ('# 최근 오늘의 질문 (둘이 답한 것)\n' + '\n'.join(lines) + '\n\n') if lines else ''
+
+
+def make_question(store, cfg, day, force=False):
+    import random
+    qs = store.setdefault('questions', {})
+    if day in qs and not force:
+        print('오늘 질문은 이미 있어요')
+        return None
+    used = {q.get('q') for q in qs.values()}
+    left = [q for q in QUESTIONS if q not in used]
+    if left:
+        q = random.choice(left)
+    else:                                   # 준비된 질문을 다 쓰면 AI가 새로 만듦
+        prev = '\n'.join(f'- {x}' for x in list(used)[-40:])
+        q, _ = gemini(models(cfg, 'light'), '너는 커플이 매일 하나씩 답하는 질문을 만드는 사람이야.',
+                      f'연인 둘이 서로 답할 질문 하나만 만들어 줘. 가볍고 다정하게, 한 문장, 질문만 출력.\n# 이미 한 질문 (겹치지 않게)\n{prev}',
+                      temperature=1.0, think_level='low')
+        q = q.strip().splitlines()[0].strip().strip('"“”')
+    print('오늘의 질문 만들었어요')
+    return {'question': {'date': day, 'q': q, 'at': stamp()}, 'force': force}
+
+
+def make_answer(store, cfg, day):
+    q = (store.get('questions') or {}).get(day)
+    if not q or not (q.get('me') or {}).get('text'):
+        print('답할 질문이 없어요 (내 답이 먼저)')
+        return None
+    if (q.get('ai') or {}).get('text') and (q['ai'].get('for') == q['me'].get('at')):
+        print('이미 답했어요')
+        return None
+    u = C(cfg, 'user_name')
+    prompt = (fix_josa(f"오늘의 질문에 {u}이(가) 먼저 답했어. 너도 이 질문에 네 진짜 생각으로 답하고, 그다음 {u}의 답을 보고 한마디 해 줘.\n\n") +
+              f"# 질문\n{q['q']}\n\n# {u}의 답\n{q['me']['text']}\n\n"
+              f"# 기억\n{memory(store)}\n\n"
+              "# 쓰는 법\n- 첫 부분: 질문에 대한 네 답 (메신저 말투, 1~4문장)\n- 그다음 줄에 --- 만 쓰고\n"
+              f"- 마지막 부분: {u}의 답에 대한 짧은 반응 (1~2문장)\n- 다른 말은 붙이지 마.")
+    text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
+                         think_level=think(cfg, 'chat'))
+    text = clean(text)
+    mine, _, react = text.partition('---')
+    fix = (lambda x: strip_marks(x)) if C(cfg, 'no_period') is not False else (lambda x: x)
+    mine, react = fix(mine.strip()), fix(react.strip())
+    return {'qanswer': {'date': day, 'ai': {'text': mine or text, 'react': react, 'at': stamp(), 'model': model,
+                                            'for': q['me'].get('at')}}}
+
+
 def make_letter(store, cfg, day, force):
     if day in store['letters'] and not force:
         print('오늘 편지는 이미 있어요.')
@@ -699,6 +779,11 @@ def push_messages(cfg, patch):
                  'tag': c.get('id') or new_id('n'), 'tab': 'chat'} for c in patch['chat']]
     if patch.get('letter'):
         return [{'title': a, 'body': '편지가 도착했어요 ✉️', 'tag': 'letter', 'tab': 'letter'}]
+    if patch.get('question'):
+        q = patch['question']['q']
+        return [{'title': '오늘의 질문 💭', 'body': q if preview else '오늘의 질문이 도착했어요', 'tag': 'question', 'tab': 'question'}]
+    if patch.get('qanswer'):
+        return [{'title': a, 'body': fix_josa(f'{a}이(가) 오늘의 질문에 답했어요 💭'), 'tag': 'qanswer', 'tab': 'question'}]
     if patch.get('reply'):
         t = patch['reply']['item']['text']
         return [{'title': a, 'body': clip(t, 180) if preview else '편지에 답글을 남겼어요', 'tag': 'reply', 'tab': 'letter'}]
@@ -780,6 +865,12 @@ def apply(store, patch):
         reps = store['letters'][rp['date']].setdefault('replies', [])
         if rp['item']['id'] not in {x.get('id') for x in reps}:
             reps.append(rp['item'])
+    qn = patch.get('question')
+    if qn and (qn['date'] not in store.setdefault('questions', {}) or patch.get('force')):
+        store['questions'][qn['date']] = {'date': qn['date'], 'q': qn['q'], 'at': qn['at']}
+    qa = patch.get('qanswer')
+    if qa and qa['date'] in (store.get('questions') or {}):
+        store['questions'][qa['date']]['ai'] = qa['ai']
     if patch.get('status') and patch['status'].get('at', '') > (store.get('status') or {}).get('at', ''):
         old = store.get('status') or {}
         if old.get('text'):
@@ -803,7 +894,7 @@ def apply(store, patch):
 def main():
     global TZ
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'ping', 'notify', 'proactive'])
+    ap.add_argument('mode', choices=['chat', 'letter', 'reply', 'memory', 'apply', 'ping', 'notify', 'proactive', 'question', 'answer'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date', default='')
     ap.add_argument('--force', action='store_true')
@@ -836,8 +927,18 @@ def main():
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'reply':
         patch = make_reply(store, cfg, a.date or letter_day())
-    elif a.mode == 'proactive':
-        patch = make_proactive(store, cfg, a.force)
+    elif a.mode == 'proactive':          # 예약 실행: 질문 시각이면 오늘의 질문 먼저, 아니면 선톡 확인
+        patch = None
+        t = now()
+        if not a.force and C(cfg, 'question') is not False and t.hour >= int(C(cfg, 'question_hour')) % 24 \
+                and letter_day(t) not in (store.get('questions') or {}):
+            patch = make_question(store, cfg, letter_day(t))
+        if not patch:
+            patch = make_proactive(store, cfg, a.force)
+    elif a.mode == 'question':
+        patch = make_question(store, cfg, a.date or letter_day(), a.force)
+    elif a.mode == 'answer':
+        patch = make_answer(store, cfg, a.date or letter_day())
     elif a.mode == 'ping':
         patch = {'ping': True}
     else:

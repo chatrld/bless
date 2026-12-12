@@ -307,6 +307,23 @@ body.typing .composer { padding-bottom: max(7px, env(safe-area-inset-bottom)); }
 .result mark { background: #ffe066; color: #191919; border-radius: 3px; padding: 0 1px; }
 .archive-view { background: var(--bg); padding: 8px 10px 30px; }
 
+/* ===================== 오늘의 질문 ===================== */
+.q-card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: 0 0 0 1px var(--line); }
+.q-date { font-size: 12.5px; color: var(--sub); }
+.q-text { font-size: 17px; font-weight: 700; margin: 6px 0 10px; line-height: 1.45; word-break: keep-all; }
+.q-ans { border-radius: 12px; padding: 10px 12px; margin-top: 8px; font-size: 14.5px; white-space: pre-wrap; word-break: break-word; }
+.q-ans b { display: block; font-size: 12px; font-weight: 600; opacity: .6; margin-bottom: 3px; }
+.q-ans.me { background: #fff6bf; }
+.q-ans.ai { background: var(--page); }
+.q-ans.locked, .q-ans.wait { color: var(--sub); text-align: center; font-size: 13.5px; }
+.q-react { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13.5px; color: #5c5c5c; }
+.q-form textarea {
+  width: 100%; min-height: 80px; border: 1px solid var(--line); border-radius: 12px; outline: 0; resize: none;
+  background: var(--page); padding: 10px 12px; font-size: 16px; line-height: 1.5; margin-top: 4px;
+}
+.q-form .btn-row { justify-content: flex-end; padding-bottom: 0; }
+.q-sec { font-size: 13px; font-weight: 700; color: var(--sub); margin: 18px 4px 8px; }
+
 /* ===================== 설정 ===================== */
 .sec { margin: 0 0 18px; }
 .sec > h2 { font-size: 13px; font-weight: 700; color: var(--sub); margin: 6px 4px 8px; }

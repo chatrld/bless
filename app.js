@@ -209,6 +209,7 @@
         renderHeader();
         renderChat();
         renderLetters();
+        renderQuestions();
         renderMemory();
         if (state.panel && state.panel.refresh) state.panel.refresh();
     }
@@ -216,6 +217,7 @@
         state.cfg = cfg || {};
         renderHeader();
         renderLetters();
+        renderQuestions();
     }
 
     // AI 실행은 한 번에 하나씩 (채팅·편지·기억이 겹치지 않게)
@@ -241,7 +243,7 @@
     // ------------------------------------------------------------------ 탭
     function showTab(name) {
         state.tab = name;
-        ['chat', 'letter', 'settings'].forEach(function (t) { $('#tab-' + t).hidden = t !== name; });
+        ['chat', 'letter', 'question', 'settings'].forEach(function (t) { $('#tab-' + t).hidden = t !== name; });
         $$('#tabbar button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
         if (name === 'chat') scrollBottom();
         if (name === 'settings') renderSettings();
@@ -769,6 +771,95 @@
         if (sc) sc.scrollTop = sc.scrollHeight;
     }
 
+    // ================================================================== 오늘의 질문
+    var qBox = $('#question-list');
+    state.qBusy = {};
+    function qHour() { var h = state.cfg.question_hour; h = (h === undefined || h === '' ? 21 : +h) % 24; return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + '시'; }
+    function qCard(q, isToday) {
+        var H = '<div class="q-card"><div class="q-date">' + shortDay(q.date) + (isToday ? ' · 오늘' : '') + '</div><div class="q-text">Q. ' + esc(q.q) + '</div>';
+        if (q.me && q.me.text) H += '<div class="q-ans me"><b>나</b>' + esc(q.me.text) + '</div>';
+        else if (isToday) H += '<form class="q-form" data-day="' + esc(q.date) + '"><textarea id="q-input" placeholder="내 답 쓰기"></textarea>' +
+            '<div class="btn-row"><button type="submit" class="btn small primary">답하기</button></div></form>';
+        else H += '<div class="q-ans locked">답하지 않았어요</div>';
+        if (q.ai && q.ai.text) {
+            H += '<div class="q-ans ai"><b>' + esc(aiName()) + '</b>' + esc(q.ai.text) +
+                (q.ai.react ? '<div class="q-react">💬 ' + esc(q.ai.react) + '</div>' : '') + '</div>';
+        } else if (q.me && q.me.text) {
+            H += state.qBusy[q.date] ? '<div class="q-ans wait">' + esc(aiName()) + josa(aiName(), '이', '가') + ' 답하는 중…</div>'
+                : '<div class="btn-row"><button type="button" class="btn small ghost" data-qretry="' + esc(q.date) + '">' + esc(aiName()) + '의 답 받기</button></div>';
+        } else {
+            H += '<div class="q-ans locked">🔒 내가 답하면 ' + esc(aiName()) + '의 답이 열려요</div>';
+        }
+        return H + '</div>';
+    }
+    function renderQuestions() {
+        if (!state.cfgLoaded || !qBox) return;
+        var Q = state.store.questions || {}, today = letterDay();
+        var days = Object.keys(Q).sort().reverse().filter(function (d) { return d !== today; });
+        var draft = $('#q-input') ? $('#q-input').value : '';
+        var H = '';
+        if (Q[today]) H += qCard(Q[today], true);
+        else {
+            var off = state.cfg.question === false;
+            H += '<div class="q-card"><div class="q-date">' + shortDay(today) + ' · 오늘</div>' +
+                '<div class="q-text" style="font-weight:600;color:var(--sub)">' + (off ? '매일 질문이 꺼져 있어요 (설정 → 오늘의 질문)' : '오늘의 질문은 ' + qHour() + '쯤 와요') + '</div>' +
+                '<div class="btn-row"><button type="button" class="btn small primary" id="q-get"' + (state.qGetting ? ' disabled' : '') + '>' +
+                (state.qGetting ? '질문 가져오는 중…' : '지금 받기') + '</button></div></div>';
+        }
+        if (days.length) H += '<div class="q-sec">지난 질문</div>' + days.map(function (d) { return qCard(Q[d], false); }).join('');
+        qBox.innerHTML = H;
+        var ta = $('#q-input');
+        if (ta) { ta.value = draft; autosize(ta); ta.addEventListener('input', function () { autosize(ta); }); }
+    }
+    qBox.addEventListener('click', function (e) {
+        if (e.target.closest('#q-get')) { getQuestion(); return; }
+        var r = e.target.closest('[data-qretry]');
+        if (r) requestAnswer(r.dataset.qretry);
+    });
+    qBox.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var f = e.target.closest('.q-form'), ta = $('#q-input');
+        if (!f || !ta || !ta.value.trim()) return;
+        sendAnswer(f.dataset.day, ta.value.trim());
+    });
+    async function getQuestion() {
+        if (state.qGetting) return;
+        state.qGetting = true; renderQuestions();
+        try {
+            var r = await runAI('question', { date: letterDay() });
+            if (r.result === 'success') setStore(r.data);
+            else toast('질문을 못 받았어요. GitHub → Actions → ai 기록을 확인해 주세요', 3500);
+        } catch (e) { toast(errText(e), 3000); }
+        state.qGetting = false; renderQuestions();
+    }
+    async function sendAnswer(day, text) {
+        var item = { text: text, at: stamp() };
+        var q = (state.store.questions || {})[day];
+        if (q) q.me = item;
+        state.qBusy[day] = true; renderQuestions();
+        try {
+            await saveChat(function (d) {
+                d.questions = d.questions || {};
+                if (!d.questions[day]) throw new Error('그 날 질문이 없어요.');
+                d.questions[day].me = item;
+            }, '질문 답');
+        } catch (e) {
+            state.qBusy[day] = false; toast('저장하지 못했어요. ' + errText(e), 3000); refresh(); return;
+        }
+        state.qBusy[day] = false;
+        requestAnswer(day);
+    }
+    async function requestAnswer(day) {
+        if (state.qBusy[day]) return;
+        state.qBusy[day] = true; renderQuestions();
+        try {
+            var r = await runAI('answer', { date: day });
+            if (r.result === 'success') setStore(r.data);
+            else toast('답을 못 받았어요. GitHub → Actions → ai 기록을 확인해 주세요', 3500);
+        } catch (e) { toast(errText(e), 3000); }
+        state.qBusy[day] = false; renderQuestions();
+    }
+
     // ================================================================== 설정
     var setBox = $('#settings');
     var PROMPTS = [
@@ -794,6 +885,7 @@
         { k: 'push_preview', type: 'bool', def: true },
         { k: 'proactive', type: 'bool', def: false }, { k: 'proactive_per_day', type: 'num' }, { k: 'proactive_gap', type: 'num' },
         { k: 'quiet_start', type: 'num' }, { k: 'quiet_end', type: 'num' },
+        { k: 'question', type: 'bool', def: true }, { k: 'question_hour', type: 'num' },
         { k: 'max_chat_replies_per_day', type: 'num' }, { k: 'max_letter_replies', type: 'num' },
         { k: 'memory_every', type: 'num' }, { k: 'memory_chars', type: 'num' },
         { k: 'history', type: 'num' }, { k: 'history_days', type: 'num' }
@@ -897,6 +989,12 @@
             '<div class="field"><div class="help" style="margin:0">답 없는 선톡이 2번 이어지면 기다려요. 시간은 정각이 아니라 랜덤하게 와요.</div>' +
             '<div class="btn-row"><button type="button" class="btn small ghost" id="btn-pro-test"' + (state.proBusy ? ' disabled' : '') + '>' +
             (state.proBusy ? '보내는 중…' : '지금 선톡 받아 보기') + '</button></div></div></div></section>';
+
+        // 오늘의 질문
+        H += '<section class="sec"><h2>오늘의 질문</h2><div class="card">' +
+            '<div class="field row2"><label>매일 질문 받기<div class="help" style="margin:2px 0 0;font-weight:400">정한 시각쯤 질문이 오고 알림이 와요</div></label>' +
+            '<label class="switch"><input type="checkbox" data-k="question"><span></span></label></div>' +
+            numField('question_hour', '질문이 오는 시각 (시)', 0, 23, 1, '21') + '</div></section>';
 
         // 알림
         H += '<section class="sec"><h2>알림</h2><div class="card"><div id="push-card"><div class="field"><div class="help" style="margin:0">확인하는 중…</div></div></div>' +
@@ -1467,7 +1565,7 @@
         if (!Core.token() || !Core.keyText()) { startWizard(); return; }
         $('#tabbar').hidden = false;
         var startTab = (location.hash || '').slice(1);
-        showTab(['chat', 'letter', 'settings'].indexOf(startTab) >= 0 ? startTab : 'chat');
+        showTab(['chat', 'letter', 'question', 'settings'].indexOf(startTab) >= 0 ? startTab : 'chat');
         if (startTab) history.replaceState(null, '', location.pathname);
         await refresh();
         renderChat();

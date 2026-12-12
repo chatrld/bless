@@ -13,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리 · ping = 시험 알림 · proactive = 선톡'
+        description: 'chat = 답장 · letter = 오늘 편지 · reply = 편지 답글 · memory = 기억 다시 정리 · ping = 시험 알림 · proactive = 선톡 · question = 오늘의 질문 · answer = 질문 답'
         required: true
         default: chat
         type: choice
-        options: [chat, letter, reply, memory, ping, proactive]
+        options: [chat, letter, reply, memory, ping, proactive, question, answer]
       date:
         description: '편지 날짜 YYYY-MM-DD (비우면 오늘)'
         required: false
