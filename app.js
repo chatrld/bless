@@ -262,7 +262,7 @@
     }
     function paintAvatar(el) {
         var p = state.cfg.ai_photo;
-        el.textContent = aiName().slice(0, 1);
+        el.textContent = '';
         el.style.backgroundImage = '';
         if (!p) return;
         if (imgURL[p]) { el.textContent = ''; el.style.backgroundImage = 'url("' + imgURL[p] + '")'; return; }
@@ -288,9 +288,41 @@
         if (oocOnly(m)) return '<span class="ooc" title="두 번 눌러 원문 보기">OOC</span>';
         var ph = m.from === 'ai' && PHOTO_RE.exec(vt);
         if (ph) return '<div class="photo-card"><b>📷</b><span>' + esc(ph[1]) + '</span></div>';
-        return '<div class="bubble tail">' + linkify(vt || m.text) + '</div>';
+        return '<div class="bubble">' + linkify(vt || m.text) + '</div>';
     }
 
+    // 아이메시지처럼: 한 시간 넘게 쉬었거나 날이 바뀌면 가운데에 시각, 묶음의 마지막 말풍선에만 꼬리
+    function gapStamp(prev, m) {
+        if (!prev) return true;
+        if (prev.at.slice(0, 10) !== m.at.slice(0, 10)) return true;
+        return (Date.parse(m.at) - Date.parse(prev.at)) >= 60 * 60 * 1000;
+    }
+    function stampLabel(at) {
+        var day = at.slice(0, 10), today = stamp().slice(0, 10), y = stamp(new Date(Date.now() - 864e5)).slice(0, 10);
+        return (day === today ? '오늘' : day === y ? '어제' : shortDay(day)) + ' ' + timeLabel(at);
+    }
+    function rowsHTML(rows, before, live) {
+        var html = '', lastMe = null, readAt = '';
+        if (live) {
+            for (var i = rows.length - 1; i >= 0; i--) { if (rows[i].from === 'me') { lastMe = rows[i]; break; } }
+            if (lastMe) { var r = rows.find(function (x) { return x.from === 'ai' && x.at >= lastMe.at; }); readAt = r ? r.at : ''; }
+        }
+        rows.forEach(function (m, i) {
+            var prev = rows[i - 1] || before, next = rows[i + 1];
+            var st = gapStamp(prev, m);
+            if (st) html += '<div class="day"><span>' + stampLabel(m.at) + '</span></div>';
+            var first = st || prev.from !== m.from;
+            var last = !next || next.from !== m.from || gapStamp(m, next);
+            var cls = 'row ' + m.from + (first ? ' first' : '') + (last ? ' last' : '') + (live && state.local.has(m.id) ? ' pending' : '');
+            var retry = live && state.retry && lastMe && m.id === lastMe.id && !state.running ? '<button type="button" class="retry" title="답장 다시 요청">!</button>' : '';
+            html += '<div class="' + cls + '" data-id="' + esc(m.id) + '">' + retry + '<div class="stack">' +
+                (m.fav ? '<span class="tap" aria-label="하트">♥</span>' : '') + bubbleHTML(m) + '</div></div>';
+            if (live && lastMe && m.id === lastMe.id && !state.local.has(m.id)) {
+                html += '<div class="receipt">' + (readAt ? '읽음 ' + timeLabel(readAt) : '전송됨') + '</div>';
+            }
+        });
+        return html;
+    }
     function renderChat() {
         if (!state.cfgLoaded) return;
         var keep = nearBottom(), fromBottom = list.scrollHeight - list.scrollTop;
@@ -298,35 +330,11 @@
         var html = '';
         if (start > 0) html += '<div class="more-hint">위로 올리면 예전 대화를 더 볼 수 있어요</div>';
         if (!all.length) html += '<div class="empty">' + esc(aiName()) + '에게 첫 메시지를 보내 보세요.\n답장은 보통 20초~1분 걸려요.</div>';
-        var lastMe = null;
-        for (var i = rows.length - 1; i >= 0; i--) if (rows[i].from === 'me') { lastMe = rows[i].id; break; }
-        rows.forEach(function (m, i) {
-            var prev = rows[i - 1] || (start > 0 ? all[start - 1] : null), next = rows[i + 1];
-            var day = m.at.slice(0, 10);
-            var newDay = !prev || prev.at.slice(0, 10) !== day;
-            if (newDay) html += '<div class="day"><span>' + dayLabel(day) + '</span></div>';
-            var first = newDay || prev.from !== m.from;
-            var showTime = !next || next.from !== m.from || next.at.slice(0, 16) !== m.at.slice(0, 16);
-            var cls = 'row ' + m.from + (first ? ' first' : '') + (state.local.has(m.id) ? ' pending' : '');
-            var meta = '<div class="meta">' + (m.fav ? '<span class="fav">♥</span>' : '') + (showTime ? '<span>' + timeLabel(m.at) + '</span>' : '') + '</div>';
-            var retry = state.retry && m.id === lastMe && !state.running ? '<button type="button" class="retry" title="답장 다시 요청">↻</button>' : '';
-            html += '<div class="' + cls + '" data-id="' + esc(m.id) + '">';
-            if (m.from === 'ai') {
-                if (first) html += '<span class="avatar" data-ai></span>';
-                html += '<div class="stack">' + (first ? '<div class="sender">' + esc(aiName()) + '</div>' : '') + bubbleHTML(m) + '</div>' + meta;
-            } else {
-                html += retry + meta + '<div class="stack">' + bubbleHTML(m) + '</div>';
-            }
-            html += '</div>';
-        });
+        html += rowsHTML(rows, start > 0 ? all[start - 1] : null, true);
         if (state.running) {
-            var prevFrom = rows.length ? rows[rows.length - 1].from : '';
-            html += '<div class="row ai' + (prevFrom !== 'ai' ? ' first' : '') + '">' + (prevFrom !== 'ai' ? '<span class="avatar" data-ai></span>' : '') +
-                '<div class="stack">' + (prevFrom !== 'ai' ? '<div class="sender">' + esc(aiName()) + '</div>' : '') +
-                '<div class="bubble tail typing" aria-label="입력 중"><i></i><i></i><i></i></div></div></div>';
+            html += '<div class="row ai first last"><div class="stack"><div class="bubble typing" aria-label="입력 중"><i></i><i></i><i></i></div></div></div>';
         }
         list.innerHTML = html;
-        $$('.avatar[data-ai]', list).forEach(paintAvatarSmall);
         loadPhotos(list);
         if (keep) list.scrollTop = list.scrollHeight;
         else list.scrollTop = list.scrollHeight - fromBottom;
@@ -1102,7 +1110,7 @@
         if (t.id === 'btn-pic') { $('#pic-input').click(); }
         else if (t.id === 'btn-pic-del') {
             fieldEl('ai_photo').value = '';
-            $('#set-avatar').style.backgroundImage = ''; $('#set-avatar').textContent = aiName().slice(0, 1);
+            $('#set-avatar').style.backgroundImage = ''; $('#set-avatar').textContent = '';
             t.hidden = true; markDirty();
         }
         else if (t.id === 'btn-archive') openArchive();
@@ -1377,19 +1385,7 @@
         }
     }
     function archiveHTML(chat) {      // 읽기 전용
-        var html = '', prev = null;
-        chat.forEach(function (m) {
-            var day = m.at.slice(0, 10);
-            var newDay = !prev || prev.at.slice(0, 10) !== day;
-            if (newDay) html += '<div class="day"><span>' + dayLabel(day) + '</span></div>';
-            var first = newDay || prev.from !== m.from;
-            html += '<div class="row ' + m.from + (first ? ' first' : '') + '">' +
-                (m.from === 'ai' ? (first ? '<span class="avatar">' + esc(aiName().slice(0, 1)) + '</span>' : '') +
-                    '<div class="stack">' + (first ? '<div class="sender">' + esc(aiName()) + '</div>' : '') + bubbleHTML(m) + '</div><div class="meta"><span>' + timeLabel(m.at) + '</span></div>'
-                    : '<div class="meta"><span>' + timeLabel(m.at) + '</span></div><div class="stack">' + bubbleHTML(m) + '</div>') + '</div>';
-            prev = m;
-        });
-        return html || '<div class="empty">대화가 없어요.</div>';
+        return rowsHTML(chat, null, false) || '<div class="empty">대화가 없어요.</div>';
     }
 
     // ================================================================== 다시 읽기

@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#afc0cf">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -24,23 +25,26 @@
 
   <!-- 채팅 -->
   <section id="tab-chat" class="screen tab" hidden>
-    <header class="bar">
+    <header class="bar chat-head">
+      <button type="button" class="glass circle" id="btn-reload" aria-label="새로 고침">↻</button>
       <button class="who" id="chat-who" type="button" aria-label="프로필">
         <span class="avatar" id="chat-avatar"></span>
-        <span class="who-text"><span class="name" id="chat-name"></span><span class="status" id="chat-status" hidden></span></span>
+        <span class="who-text glass"><span class="name" id="chat-name"></span><span class="chev">›</span></span>
+        <span class="status" id="chat-status" hidden></span>
       </button>
-      <div class="bar-btns">
-        <button type="button" class="icon-btn" id="btn-search" aria-label="검색">🔍</button>
+      <div class="bar-btns glass">
+        <button type="button" class="icon-btn" id="btn-search" aria-label="검색">⌕</button>
         <button type="button" class="icon-btn" id="btn-favs" aria-label="하트 모아 보기">♡</button>
-        <button type="button" class="icon-btn" id="btn-reload" aria-label="새로 고침">↻</button>
       </div>
     </header>
     <main id="chat-list" class="chat-list" aria-live="polite"></main>
     <form id="composer" class="composer" autocomplete="off">
-      <button type="button" class="plus" id="btn-photo" aria-label="사진 보내기">＋</button>
+      <button type="button" class="plus glass circle" id="btn-photo" aria-label="사진 보내기">+</button>
       <input type="file" id="photo-input" accept="image/*" multiple hidden>
-      <textarea id="msg-input" rows="1" placeholder="메시지 입력" enterkeyhint="enter"></textarea>
-      <button type="submit" class="send" id="btn-send" aria-label="보내기" disabled>➤</button>
+      <div class="pill">
+        <textarea id="msg-input" rows="1" placeholder="메시지" enterkeyhint="enter"></textarea>
+        <button type="submit" class="send" id="btn-send" aria-label="보내기" disabled>↑</button>
+      </div>
     </form>
   </section>
 
