@@ -171,9 +171,9 @@ body.typing .tabbar { display: none; }
 .row.last .stack > .bubble:last-child::before,
 .row.last .stack > .bubble:last-child::after { content: ""; position: absolute; bottom: 0; height: 20px; }
 .row.me.last .stack > .bubble:last-child::before { right: -7px; width: 20px; background: var(--me); border-bottom-left-radius: 16px 14px; }
-.row.me.last .stack > .bubble:last-child::after { right: -26px; width: 26px; background: var(--bg); border-bottom-left-radius: 10px; }
+.row.me.last .stack > .bubble:last-child::after { right: -10px; width: 10px; background: var(--bg); border-bottom-left-radius: 10px; }
 .row.ai.last .stack > .bubble:last-child::before { left: -7px; width: 20px; background: var(--ai); border-bottom-right-radius: 16px 14px; }
-.row.ai.last .stack > .bubble:last-child::after { left: -26px; width: 26px; background: var(--bg); border-bottom-right-radius: 10px; }
+.row.ai.last .stack > .bubble:last-child::after { left: -10px; width: 10px; background: var(--bg); border-bottom-right-radius: 10px; }
 .archive-view .row.last .stack > .bubble:last-child::after { background: var(--bg); }
 
 /* 하트 (탭백) */
@@ -400,3 +400,6 @@ details.log .item small { display: block; color: var(--sub); font-size: 12px; ma
 .viewer { position: fixed; inset: 0; z-index: 70; background: #000; display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .chat-head .who { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 8px); width: 56%; }
+/* 말풍선 꼬리 조각이 밖으로 나가도 옆으로 밀리지 않게 */
+.chat-list, .archive-view, .scroll { overflow-x: hidden; }
+.chat-list { touch-action: pan-y; }
