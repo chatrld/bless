@@ -278,6 +278,11 @@
 
     function bubbleHTML(m) {
         var vt = visibleText(m.text), out = '';
+        var sk = m.sticker ? findSticker(m.sticker) : (m.from === 'ai' && STICKER_RE.exec(vt) ? findSticker(STICKER_RE.exec(vt)[1].trim()) : null);
+        if (m.sticker || (m.from === 'ai' && STICKER_RE.test(vt))) {
+            if (sk) return '<span class="sticker" data-stk="' + esc(sk.id) + '">' + (stkURL[sk.path] ? '<img src="' + esc(stkURL[sk.path]) + '" alt="">' : '') + '</span>';
+            return '<span class="sticker missing"><span class="ooc">이모티콘 · ' + esc((STICKER_RE.exec(vt) || [0, ''])[1]) + '</span></span>';
+        }
         if (m.from === 'me' && m.img) {
             var src = m._preview || imgURL[m.img] || '';
             out += '<button type="button" class="photo' + (m.land ? ' land' : '') + '" data-img="' + esc(m.img || '') + '">' +
@@ -336,6 +341,7 @@
         }
         list.innerHTML = html;
         loadPhotos(list);
+        loadStickers(list);
         if (keep) list.scrollTop = list.scrollHeight;
         else list.scrollTop = list.scrollHeight - fromBottom;
     }
@@ -388,7 +394,7 @@
     $('#viewer').addEventListener('click', function () { $('#viewer').hidden = true; });
 
     // 꾹 누르기 메뉴
-    longPress(list, '.bubble:not(.typing), .photo, .photo-card, .ooc', function (el) {
+    longPress(list, '.bubble:not(.typing), .photo, .photo-card, .ooc, .sticker', function (el) {
         var row = el.closest('.row');
         if (!row || !row.dataset.id) return;
         var m = findMsg(row.dataset.id);
@@ -437,7 +443,7 @@
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !IS_TOUCH) { e.preventDefault(); send(); }
     });
-    input.addEventListener('focus', function () { if (IS_TOUCH) document.body.classList.add('typing'); setTimeout(scrollBottom, 250); });
+    input.addEventListener('focus', function () { closeEmo(); if (IS_TOUCH) document.body.classList.add('typing'); setTimeout(scrollBottom, 250); });
     input.addEventListener('blur', function () { document.body.classList.remove('typing'); });
     $('#composer').addEventListener('submit', function (e) { e.preventDefault(); send(); });
     // 보내기 버튼을 눌러도 키보드가 내려가지 않게
@@ -488,6 +494,141 @@
         state.store.chat = state.store.chat.filter(function (x) { return x.id !== id; });
         renderChat();
     }
+
+    // ---------------------------------------------------------------- 내 이모티콘 (직접 올린 이미지 · 암호화)
+    var STICKER_RE = /^\(\s*이모티콘\s*[:：]\s*([^()]+?)\s*\)$/;
+    var stkURL = {}, stkLoading = {};
+    function stickers() { return state.cfg.stickers || []; }
+    function findSticker(key) {
+        var all = stickers();
+        return all.find(function (s) { return s.id === key; }) || all.find(function (s) { return s.name === key; }) || null;
+    }
+    function stickerURL(s) {
+        if (stkURL[s.path]) return Promise.resolve(stkURL[s.path]);
+        if (!stkLoading[s.path]) {
+            stkLoading[s.path] = (async function () {
+                var j = await Core.api('/contents/' + s.path.split('/').map(encodeURIComponent).join('/') + '?ref=main');
+                var bytes = await Core.unseal(new TextDecoder().decode(Core.unb64(j.content)));
+                stkURL[s.path] = URL.createObjectURL(new Blob([bytes], { type: s.type || 'image/png' }));
+                return stkURL[s.path];
+            })();
+            stkLoading[s.path].catch(function () { delete stkLoading[s.path]; });
+        }
+        return stkLoading[s.path];
+    }
+    function loadStickers(root) {
+        $$('[data-stk]', root).forEach(function (el) {
+            if (el.querySelector('img')) return;
+            var s = findSticker(el.dataset.stk);
+            if (!s) return;
+            stickerURL(s).then(function (u) {
+                if (el.querySelector('img')) return;
+                var keep = root === list && nearBottom();
+                var img = new Image(); img.alt = ''; img.src = u; el.appendChild(img);
+                if (keep) scrollBottom();
+            }).catch(function () {});
+        });
+    }
+    var drawer = $('#emo-drawer');
+    function renderEmo() {
+        var all = stickers();
+        drawer.innerHTML = all.map(function (s) {
+            return '<button type="button" class="stk" data-sid="' + esc(s.id) + '" title="' + esc(s.name) + '"><span data-stk="' + esc(s.id) + '" style="display:contents"></span></button>';
+        }).join('') + '<button type="button" class="stk add" id="stk-add"><b>+</b>추가</button>' +
+            '<div class="hint">' + (all.length ? '누르면 보내요 · 꾹 누르면 이름 바꾸기·삭제' : '갖고 있는 이모티콘 이미지(PNG·GIF)를 추가해 보세요') + '</div>';
+        $$('.stk[data-sid]', drawer).forEach(function (b) {
+            var s = findSticker(b.dataset.sid);
+            if (!s) return;
+            stickerURL(s).then(function (u) { if (!b.querySelector('img')) { var img = new Image(); img.alt = s.name; img.src = u; b.appendChild(img); } }).catch(function () {});
+        });
+    }
+    function closeEmo() { drawer.hidden = true; $('#btn-emo').classList.remove('on'); }
+    $('#btn-emo').addEventListener('click', function () {
+        if (!drawer.hidden) { closeEmo(); return; }
+        input.blur();
+        renderEmo();
+        drawer.hidden = false; this.classList.add('on');
+        scrollBottom();
+    });
+    $('#btn-emo').addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    drawer.addEventListener('click', function (e) {
+        if (e.target.closest('#stk-add')) { $('#stk-input').click(); return; }
+        var b = e.target.closest('.stk[data-sid]');
+        if (b) sendSticker(findSticker(b.dataset.sid));
+    });
+    longPress(drawer, '.stk[data-sid]', function (el) {
+        var s = findSticker(el.dataset.sid);
+        if (!s) return;
+        sheet([
+            { icon: '✎', label: '이름 바꾸기', run: async function () {
+                var v = await editBox('이모티콘 이름 (' + aiName() + josa(aiName(), '이', '가') + ' 이 이름을 보고 골라요)', s.name);
+                if (v === null || !v.trim() || v.trim() === s.name) return;
+                saveStickers(function (list) { list.forEach(function (x) { if (x.id === s.id) x.name = uniqueName(v.trim(), list, s.id); }); }, '이모티콘 이름');
+            } },
+            { icon: '🗑', label: '삭제', danger: true, run: async function () {
+                if (!(await confirmBox('이 이모티콘을 서랍에서 뺄까요?', '삭제', true))) return;
+                saveStickers(function (list) { return list.filter(function (x) { return x.id !== s.id; }); }, '이모티콘 삭제');
+            } }
+        ], s.name);
+    });
+    function uniqueName(name, list, selfId) {
+        var n = name, i = 2;
+        while (list.some(function (x) { return x.name === n && x.id !== selfId; })) n = name + ' ' + (i++);
+        return n;
+    }
+    async function saveStickers(fn, message) {
+        try {
+            var cfg = await Core.modifyJSON(CONFIG, {}, function (d) {
+                var list = (d.stickers || []).slice();
+                var out = fn(list);
+                d.stickers = out || list;
+                return d;
+            }, message);
+            setConfig(cfg);
+            if (!drawer.hidden) renderEmo();
+            renderChat();
+        } catch (e) { toast(errText(e), 3000); }
+    }
+    function sendSticker(s) {
+        if (!s) return;
+        var m = { id: uid('m'), from: 'me', text: '(이모티콘: ' + s.name + ')', sticker: s.id, at: stamp() };
+        pushLocal(m);
+        saveMessage(m).catch(function (e) { dropLocal(m.id); toast('보내지 못했어요. ' + errText(e), 3000); });
+        scheduleAI();
+    }
+    // 이미지 준비: 작고(500KB 이하) PNG·GIF·WebP 면 그대로(움직임·투명 유지), 아니면 360px PNG 로 줄임
+    async function stickerBytes(file) {
+        var ok = /^image\/(png|gif|webp)$/.test(file.type);
+        if (ok && file.size <= 500 * 1024) return { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, blob: file };
+        var bmp = await createImageBitmap(file);
+        var sc = Math.min(1, 360 / Math.max(bmp.width, bmp.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        var blob = await new Promise(function (r) { c.toBlob(r, 'image/png'); });
+        if (blob.size > 500 * 1024) blob = await new Promise(function (r) { c.toBlob(r, 'image/webp', 0.9); });
+        return { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type || 'image/png', blob: blob };
+    }
+    $('#stk-input').addEventListener('change', async function (e) {
+        var files = Array.prototype.slice.call(e.target.files || []);
+        e.target.value = '';
+        for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            var name = await editBox('이모티콘 이름 (예: 하트 고양이, 잘자 곰)\n' + aiName() + josa(aiName(), '이', '가') + ' 이 이름을 보고 골라서 보내요', f.name.replace(/\.[^.]+$/, '').slice(0, 20));
+            if (name === null) continue;
+            name = name.trim() || '이모티콘';
+            toast('이모티콘 올리는 중…');
+            try {
+                var p = await stickerBytes(f);
+                var path = 'data/images/sticker/' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.enc';
+                var sealed = await Core.seal(p.bytes);
+                await Core.api('/contents/' + path, { method: 'PUT', body: { message: '이모티콘', content: btoa(sealed), branch: 'main' } });
+                stkURL[path] = URL.createObjectURL(p.blob);
+                await saveStickers(function (list) { list.push({ id: uid('s'), name: uniqueName(name, list), path: path, type: p.type }); }, '이모티콘 추가');
+                toast('추가했어요');
+            } catch (err) { toast('올리지 못했어요. ' + errText(err), 3000); }
+        }
+    });
 
     // 사진 보내기
     $('#btn-photo').addEventListener('click', function () { $('#photo-input').click(); });
@@ -1363,7 +1504,7 @@
             var month = b.dataset.month;
             var view = '<div class="empty">불러오는 중…</div>';
             var bb = openPanel(month.replace('-', '년 ') + '월 대화', function (x) {
-                if (x._view !== view) { x._view = view; x.innerHTML = view; loadPhotos(x); }
+                if (x._view !== view) { x._view = view; x.innerHTML = view; loadPhotos(x); loadStickers(x); }
             });
             try {
                 var d = (await Core.readJSON(b.dataset.path, { chat: [] })).data;

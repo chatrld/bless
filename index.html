@@ -43,9 +43,12 @@
       <input type="file" id="photo-input" accept="image/*" multiple hidden>
       <div class="pill">
         <textarea id="msg-input" rows="1" placeholder="메시지" enterkeyhint="enter"></textarea>
+        <button type="button" class="emo" id="btn-emo" aria-label="이모티콘">☺</button>
         <button type="submit" class="send" id="btn-send" aria-label="보내기" disabled>↑</button>
       </div>
     </form>
+    <div id="emo-drawer" class="emo-drawer" hidden></div>
+    <input type="file" id="stk-input" accept="image/png,image/gif,image/webp,image/jpeg,image/*" multiple hidden>
   </section>
 
   <!-- 편지 -->

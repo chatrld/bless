@@ -247,6 +247,24 @@ body.typing .composer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
 .letter-reply.composer textarea { border: 1px solid var(--line); border-radius: 20px; padding: 8px 14px; }
 .letter-reply .send:disabled { display: inline-block; opacity: .4; }
 
+/* 이모티콘 */
+.composer .emo { flex: none; width: 30px; height: 30px; margin: 2px 2px; border-radius: 50%; font-size: 22px; line-height: 1; color: var(--sub); }
+.composer .emo.on { color: var(--blue); }
+.emo-drawer {
+  flex: none; height: 270px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; align-content: start;
+  padding: 10px 12px 14px; background: var(--surface2); border-top: .5px solid var(--line);
+}
+.emo-drawer .stk { aspect-ratio: 1; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.emo-drawer .stk:active { background: var(--chip); }
+.emo-drawer .stk img { width: 88%; height: 88%; object-fit: contain; pointer-events: none; }
+.emo-drawer .stk.add { border: 1.5px dashed var(--line); color: var(--sub); font-size: 13px; flex-direction: column; gap: 2px; }
+.emo-drawer .stk.add b { font-size: 26px; font-weight: 300; }
+.emo-drawer .hint { grid-column: 1 / -1; font-size: 12px; color: var(--sub); text-align: center; padding: 4px 0 0; }
+.sticker { display: block; width: 130px; height: 130px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sticker img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.sticker.missing { width: auto; height: auto; }
+
 /* ===================== 버튼 ===================== */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 600; font-size: 16px; }
 .btn.primary { background: var(--blue); color: #fff; }

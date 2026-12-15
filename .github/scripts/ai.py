@@ -406,6 +406,24 @@ PHOTO = re.compile(r'\(\s*사진\s*[:：]\s*([^()]+?)\s*\)')
 PHOTO_RULE = ('- 아주 가끔(대화 여러 번에 한 번 정도), 상황에 어울릴 때만 사진을 보낼 수 있어. '
               '그때는 말풍선 하나를 통째로 (사진: 무엇을 찍은 사진인지 짧은 설명) 형식으로 써. 괄호는 사진에만 써.')
 SENT_END = re.compile(r'(?<=[.!?…~])\s+(?=\S)')
+STICKER = re.compile(r'\(\s*이모티콘\s*[:：]\s*([^()]+?)\s*\)')
+
+
+def is_card(p):
+    """말풍선 하나를 통째로 쓰는 것 (사진 카드 · 이모티콘)"""
+    return bool(PHOTO.fullmatch(p) or STICKER.fullmatch(p))
+
+
+def sticker_names(cfg):
+    return [str(x.get('name') or '').strip() for x in (cfg.get('stickers') or []) if str(x.get('name') or '').strip()]
+
+
+def sticker_rule(cfg):
+    n = sticker_names(cfg)
+    if not n:
+        return ''
+    return ('\n- 이모티콘: 가끔(너무 자주는 말고) 어울릴 때 말풍선 하나를 통째로 (이모티콘: 이름) 으로 보낼 수 있어. '
+            '이름은 아래 중에서만 골라.\n  쓸 수 있는 이모티콘: ' + ', '.join(n[:60]))
 
 
 def clean(text):
@@ -413,7 +431,7 @@ def clean(text):
     lines = []
     for l in text.split('\n'):
         t = l.strip()
-        if re.fullmatch(r'\([^()]*\)', t) and not PHOTO.fullmatch(t):
+        if re.fullmatch(r'\([^()]*\)', t) and not is_card(t):
             continue
         t = re.sub(r'^\[[0-9: \-]+\]\s*', '', t)                      # [11-28 14:30] 같은 시각 표시
         lines.append(t)
@@ -431,6 +449,7 @@ def bubbles(cfg, text):
     limit = int(C(cfg, 'max_bubbles'))
     name = re.escape(C(cfg, 'ai_name'))
     text = PHOTO.sub(lambda m: f'\n(사진: {m.group(1).strip()})\n', clean(text))
+    text = STICKER.sub(lambda m: f'\n(이모티콘: {m.group(1).strip()})\n', text)
     parts = []
     for p in re.split(r'\n+', text):
         p = re.sub(rf'^{name}\s*[:：]\s*', '', p.strip()).strip().strip('"“”').strip()
@@ -439,14 +458,14 @@ def bubbles(cfg, text):
     if C(cfg, 'one_sentence'):      # 말풍선 하나에 한 문장
         out = []
         for p in parts:
-            out += [p] if PHOTO.fullmatch(p) else [x.strip() for x in SENT_END.split(p) if x.strip()]
+            out += [p] if is_card(p) else [x.strip() for x in SENT_END.split(p) if x.strip()]
         parts = out
     if C(cfg, 'no_period') is not False:   # 메신저 말투: 마침표·쉼표 없이
-        parts = [p if PHOTO.fullmatch(p) else strip_marks(p) for p in parts]
+        parts = [p if is_card(p) else strip_marks(p) for p in parts]
         parts = [p for p in parts if p]
     while len(parts) > limit:       # 넘치면 뒤에서부터 옆 말풍선과 합침 (말이 잘리지 않게, 사진은 따로)
         i = next((i for i in range(len(parts) - 1, 0, -1)
-                  if not PHOTO.fullmatch(parts[i]) and not PHOTO.fullmatch(parts[i - 1])), None)
+                  if not is_card(parts[i]) and not is_card(parts[i - 1])), None)
         if i is None:
             parts = parts[:limit]
             break
@@ -504,7 +523,7 @@ def make_chat(store, cfg):
               f"# 대화 (마지막이 방금 온 메시지)\n{history(store, cfg)}\n\n"
               f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
-              f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
+              f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}{sticker_rule(cfg)}")
     if C(cfg, 'auto_status') is not False:
         st = (store.get('status') or {}).get('text') or ''
         prompt += f"\n\n# 지금 네 카톡 상태메시지\n{st or '(비어 있음)'}\n{STATUS_RULE}"
@@ -601,7 +620,7 @@ def make_proactive(store, cfg, force=False):
               "- 먼저 보내는 연락이야. 지금 요일·시각·최근 일정이나 기억에 어울리게: 안부, 생각나서, 지금 뭐 하는지, 약속·일정 챙기기 같은 것.\n"
               "- 앞 대화를 그대로 이어 붙이거나 같은 말을 되풀이하지 마. 답장을 재촉하지 마.\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
-              f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
+              f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}{sticker_rule(cfg)}")
     if C(cfg, 'auto_status') is not False:
         st = (store.get('status') or {}).get('text') or ''
         prompt += f"\n\n# 지금 네 카톡 상태메시지\n{st or '(비어 있음)'}\n{STATUS_RULE}"
@@ -775,7 +794,7 @@ def push_messages(cfg, patch):
     if patch.get('chat'):
         if not preview:
             return [{'title': a, 'body': '새 메시지가 왔어요', 'tag': 'chat', 'tab': 'chat'}]
-        return [{'title': a, 'body': '사진을 보냈어요' if PHOTO.fullmatch(c['text']) else clip(c['text'], 180),
+        return [{'title': a, 'body': '사진을 보냈어요' if PHOTO.fullmatch(c['text']) else '이모티콘을 보냈어요' if STICKER.fullmatch(c['text']) else clip(c['text'], 180),
                  'tag': c.get('id') or new_id('n'), 'tab': 'chat'} for c in patch['chat']]
     if patch.get('letter'):
         return [{'title': a, 'body': '편지가 도착했어요 ✉️', 'tag': 'letter', 'tab': 'letter'}]
